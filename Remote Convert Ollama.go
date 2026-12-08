@@ -2136,6 +2136,45 @@ const (
 	reasoningTTL        = 30 * time.Minute // 记录有效期（超过则视为陈旧，不再注入）
 )
 
+// 上游推理文本的字段名候选（按优先级从高到低）：
+//
+//	reasoning_content —— DeepSeek 官方 API 与多数中转使用
+//	reasoning         —— ollama / 部分自建网关使用（本机实测占样本 90%+）
+//
+// 此前只认 reasoning_content，导致 reasoning 类型的上游思考内容完全不被
+// 网关感知：不累积、不做 reasoning_text 兼容映射、不计入输出 token 估算、
+// 也无法进入跨请求兜底注入。统一在此归一化，所有调用点共用同一套判定。
+var reasoningFieldNames = []string{"reasoning_content", "reasoning"}
+
+// reasoningFieldOf 从 delta / message 等 map 中提取推理文本。
+// 返回实际命中的字段名与文本；两者都没命中返回 ("", "")。
+// 空字符串一律跳过——上游常以空串占位，不应视为有效推理内容。
+func reasoningFieldOf(m map[string]interface{}) (key string, text string) {
+	if m == nil {
+		return "", ""
+	}
+	for _, k := range reasoningFieldNames {
+		if v, ok := m[k].(string); ok && v != "" {
+			return k, v
+		}
+	}
+	return "", ""
+}
+
+// hasReasoningField 判断消息里是否已经带有推理字段（键存在即算，含空串），
+// 用于「客户端自带就不覆盖」的判断，兼容 reasoning_content / reasoning 两种命名。
+func hasReasoningField(m map[string]interface{}) bool {
+	if m == nil {
+		return false
+	}
+	for _, k := range reasoningFieldNames {
+		if _, has := m[k]; has {
+			return true
+		}
+	}
+	return false
+}
+
 type reasoningEntry struct {
 	content string
 	at      time.Time
@@ -2535,8 +2574,8 @@ func injectReasoningIntoOpenAIBody(body []byte, r *http.Request, model string) [
 	if !ok {
 		return body
 	}
-	if _, has := target["reasoning_content"]; has {
-		return body // 客户端已经带了，尊重客户端值
+	if hasReasoningField(target) {
+		return body // 客户端已经带了（reasoning_content 或 reasoning），尊重客户端值
 	}
 	target["reasoning_content"] = rc
 	req["messages"] = messages
@@ -2614,7 +2653,7 @@ func convertMessagesToOpenAI(messages []interface{}, r *http.Request, model stri
 			// DeepSeek 思考模式：只给最后一条 assistant 消息补齐 reasoning_content
 			// （客户端未带、且本会话本模型确有上一轮推理时才补）
 			if idx == lastAssistantIdx && pendingReasoning != "" {
-				if _, hasRC := msgMap["reasoning_content"]; !hasRC {
+				if !hasReasoningField(msgMap) {
 					// 创建一个新 map 避免修改原始 msg 的 map
 					newMsg := make(map[string]interface{})
 					for k, v := range msgMap {
@@ -6899,8 +6938,8 @@ func ollamaChat(w http.ResponseWriter, r *http.Request) {
 			}
 			// 提取 tool_calls
 			toolCalls = extractToolCalls(msg)
-			// 提取 reasoning_content（DeepSeek 思考模式）
-			if rc, ok := msg["reasoning_content"].(string); ok {
+			// 提取推理文本（DeepSeek 思考模式）：兼容 reasoning_content / reasoning
+			if _, rc := reasoningFieldOf(msg); rc != "" {
 				reasoningContent = rc
 			}
 		}
@@ -7169,8 +7208,8 @@ func ollamaChatStream(w http.ResponseWriter, r *http.Request, payload map[string
 		if len(rawDelta.Choices) > 0 && len(rawDelta.Choices[0].Delta) > 0 {
 			var deltaMap map[string]interface{}
 			if err := json.Unmarshal(rawDelta.Choices[0].Delta, &deltaMap); err == nil {
-				// 提取 reasoning_content（DeepSeek 思考模式）
-				if rc, ok := deltaMap["reasoning_content"].(string); ok && rc != "" {
+				// 提取推理文本（DeepSeek 思考模式）：兼容 reasoning_content / reasoning
+				if _, rc := reasoningFieldOf(deltaMap); rc != "" {
 					reasoningContent.WriteString(rc)
 					if cfg.Log_Responses {
 						fmt.Print("[思考:" + rc + "]")
@@ -7445,9 +7484,10 @@ func openaiChat(w http.ResponseWriter, r *http.Request) {
 		if choices, ok := upstreamResp["choices"].([]interface{}); ok && len(choices) > 0 {
 			if choice, ok := choices[0].(map[string]interface{}); ok {
 				if msg, ok := choice["message"].(map[string]interface{}); ok {
-					if rc, ok := msg["reasoning_content"].(string); ok && rc != "" {
+					// 兼容 reasoning_content / reasoning 两种上游字段
+					if _, rc := reasoningFieldOf(msg); rc != "" {
 						setLastReasoning(r, reqMeta.Model, rc)
-						// VS Code 兼容：将 reasoning_content 映射为 reasoning_text
+						// VS Code 兼容：将推理字段映射为 reasoning_text
 						if _, exists := msg["reasoning_text"]; !exists {
 							msg["reasoning_text"] = rc
 						}
@@ -7472,7 +7512,7 @@ func openaiChat(w http.ResponseWriter, r *http.Request) {
 						if c, ok := msg["content"].(string); ok {
 							outputTokens += estimateTokens(c)
 						}
-						if rc, ok := msg["reasoning_content"].(string); ok {
+						if _, rc := reasoningFieldOf(msg); rc != "" {
 							outputTokens += estimateTokens(rc)
 						}
 					}
@@ -7705,7 +7745,8 @@ func openaiChatStream(w http.ResponseWriter, r *http.Request, body []byte) {
 				if err := json.Unmarshal(choice.Delta, &deltaMap); err == nil {
 					delta = deltaMap
 					// 累积本轮推理内容（在 thinkingDone 删除字段前取，避免漏记）
-					if rc, ok := deltaMap["reasoning_content"].(string); ok && rc != "" {
+					// 兼容 reasoning_content / reasoning 两种上游字段
+					if _, rc := reasoningFieldOf(deltaMap); rc != "" {
 						reasoningAccum.WriteString(rc)
 					}
 					// 检查是否已有 content → 标记 thinking 结束
@@ -7777,18 +7818,22 @@ func openaiChatStream(w http.ResponseWriter, r *http.Request, body []byte) {
 							delete(delta, "content")
 						}
 					}
-					// VS Code 兼容：将 reasoning_content 映射为 reasoning_text
+					// VS Code 兼容：将推理字段映射为 reasoning_text
 					// 只在 thinking 阶段注入，content 开始后停止（避免 VS Code 内部追踪断链）
 					if !thinkingDone {
-						if rc, ok := delta["reasoning_content"].(string); ok && rc != "" {
+						if _, rc := reasoningFieldOf(delta); rc != "" {
 							if _, exists := delta["reasoning_text"]; !exists {
 								delta["reasoning_text"] = rc
 							}
 						}
 					} else {
 						// 正文开始后，上游可能还会交错输出思考碎片（DeepSeek 思考模式特性）。
-						// 从 delta 中移除 reasoning_text 和 reasoning_content，
+						// 从 delta 中移除 reasoning_text 与 reasoning_content，
 						// 避免客户端出现"思考/正文交错拼接"的混乱显示。
+						//
+						// ⚠️ 上游原生的 reasoning 字段【不删】：旧版网关并不认识该字段，
+						// 一直原样透传，客户端对此已有预期。删除会让正文后交错的思考碎片
+						// 凭空消失，属于减少信息量的行为变化，故保持原样透传。
 						delete(delta, "reasoning_text")
 						delete(delta, "reasoning_content")
 					}
