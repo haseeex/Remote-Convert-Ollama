@@ -36,7 +36,7 @@ header h1{font-size:17px;font-weight:600}
 header .sub{font-size:12px;color:var(--muted)}
 header .spacer{flex:1}
 .layout{max-width:1440px;margin:24px auto 0;padding:0 20px;display:flex;gap:16px;align-items:flex-start}
-.tabs{width:150px;flex-shrink:0;display:flex;flex-direction:column;gap:4px;position:sticky;top:76px}
+.tabs{min-width:150px;width:auto;flex-shrink:0;display:flex;flex-direction:column;gap:4px;position:sticky;top:76px}
 .tab-item{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:9px;border:1px solid transparent;color:var(--muted);font-size:13px;cursor:pointer;transition:.15s;user-select:none;background:transparent}
 .tab-item:hover{color:var(--text);background:rgba(22,27,34,.7)}
 .tab-item.active{color:var(--accent);background:var(--panel);border-color:var(--border);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
@@ -84,6 +84,25 @@ input[type=number]{accent-color:var(--accent2)}
 textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-size:12.5px;line-height:1.5}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.cp-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cp-bar select{width:auto;min-width:200px;max-width:320px;flex:0 1 260px}
+.cp-bar input[type=text]{flex:1;min-width:180px}
+/* 聊天预设说明区：分节 + 胶囊标签，替代原来挤在一起的长文本 */
+.cp-help{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--panel2)}
+.cp-help-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cp-help-k{font-size:12px;font-weight:600;color:var(--text);white-space:nowrap}
+.cp-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--border);border-radius:20px;background:#0d1117;font-size:12px;color:var(--muted)}
+.cp-chip code{font-family:Consolas,monospace;font-size:11.5px;color:var(--accent);white-space:nowrap}
+.cp-chip b{font-weight:500;color:var(--muted)}
+.cp-dot{display:inline-block;width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.cp-dot.cp-role-system{background:#d29922}
+.cp-dot.cp-role-user{background:#58a6ff}
+.cp-dot.cp-role-assistant{background:#3fb950}
+.cp-dot.cp-pos-start{background:#3fb950}
+.cp-dot.cp-pos-before_history{background:#58a6ff}
+.cp-dot.cp-pos-after_history{background:#8b949e}
+.cp-dot.cp-pos-depth{background:#d29922}
+.cp-dot.cp-pos-prefill{background:#a371f7}
 @media(max-width:680px){.grid2,.grid3{grid-template-columns:1fr}}
 @media(max-width:760px){.layout{flex-direction:column}.tabs{width:100%;flex-direction:row;overflow-x:auto;position:static;padding-bottom:4px}.tab-item{white-space:nowrap}}
 .switch{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
@@ -119,6 +138,15 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 .dtable{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .drow{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center}
 .card-item{border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--panel2)}
+/* 聊天预设条目色条：左侧 = 角色 Role，底部 = 位置 Position */
+.card-item.cp-role-system{border-left:4px solid #d29922}
+.card-item.cp-role-user{border-left:4px solid #58a6ff}
+.card-item.cp-role-assistant{border-left:4px solid #3fb950}
+.card-item.cp-pos-start{border-bottom:3px solid #3fb950}
+.card-item.cp-pos-before_history{border-bottom:3px solid #58a6ff}
+.card-item.cp-pos-after_history{border-bottom:3px solid #8b949e}
+.card-item.cp-pos-depth{border-bottom:3px solid #d29922}
+.card-item.cp-pos-prefill{border-bottom:3px solid #a371f7}
 .card-item .item-head{display:flex;align-items:center;gap:8px}
 .card-item .item-head .name{font-weight:600;font-size:13px;color:var(--accent);white-space:nowrap}
 /* 超宽屏下规则/详细设置卡片两列并排，提升空间利用率；窄屏单列舒展 */
@@ -245,7 +273,8 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
     <div class="tab-item" data-tab="sec" onclick="switchTab('sec')" data-i18n="tabSec">🔒 安全设置</div>
     <div class="tab-item" data-tab="log" onclick="switchTab('log')" data-i18n="tabLog">📜 日志设置</div>
     <div class="tab-item" data-tab="model" onclick="switchTab('model')" data-i18n="tabModel">🧩 模型设置</div>
-    <div class="tab-item" data-tab="rules" onclick="switchTab('rules')" data-i18n="tabRules">✂️ 提示词替换</div>
+    <div class="tab-item" data-tab="rules" onclick="switchTab('rules')" data-i18n="tabRules">✂️ 客户端请求提示词原文替换</div>
+    <div class="tab-item" data-tab="presets" onclick="switchTab('presets')" data-i18n="tabPresets">🎭 聊天预设</div>
     <div class="tab-item" data-tab="realtime" onclick="switchTab('realtime')" data-i18n="tabRealtime">📡 实时请求</div>
   </div>
   <div class="panels">
@@ -544,10 +573,62 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 
     <div class="panel" id="tab-rules">
       <div class="card">
-        <div class="head" data-i18n="rulesTitle">✂️ 请求提示词替换 RequestPromptReplace <span class="hint" data-i18n="rulesHint">自动替换请求中的指定文本</span></div>
+        <div class="head" data-i18n="rulesTitle">✂️ 客户端请求提示词原文替换 RequestPromptReplace <span class="hint" data-i18n="rulesHint">仅替换客户端请求中的提示词原文，不改变消息结构</span></div>
         <div class="body">
           <div id="ruleList"></div>
           <div><button class="btn small" onclick="addRule()" data-i18n="btnAddRule">＋ 添加替换规则</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="tab-presets">
+      <div class="card">
+        <div class="head" data-i18n="presetsTitle">🎭 聊天预设 ChatPreset <span class="hint" data-i18n="presetsHint">类似 SillyTavern 的提示词预设：向客户端请求注入消息、预填充等，保存后立即生效</span></div>
+        <div class="body">
+          <div class="row"><label class="switch"><input type="checkbox" id="CpEnable"><span class="track"></span><span class="lbl" data-i18n="cpEnable">启用聊天预设（仅当前激活预设生效）</span></label></div>
+          <div class="row">
+            <label data-i18n="cpActive">当前预设（保存后作为激活预设生效）</label>
+            <div class="cp-bar">
+              <select id="CpActive" onchange="onCpSelectChange()"></select>
+              <input type="text" id="CpName" data-i18n-ph="presetNamePh" placeholder="预设名称（唯一）" oninput="onCpNameInput()">
+              <button class="btn small" onclick="addPreset()" data-i18n="btnAddPreset">＋ 新建预设</button>
+              <button class="btn small" onclick="triggerPresetImport()" data-i18n="btnImportPreset">📥 导入酒馆预设</button>
+              <input type="file" id="CpImportFile" accept=".json,application/json" style="display:none" onchange="onPresetImportFile(this)">
+              <button class="btn small" id="CpDupBtn" onclick="dupPreset()" data-i18n="btnDupPreset">⧉ 复制</button>
+              <button class="btn danger" id="CpDelBtn" onclick="removePreset()" data-i18n="btnDeletePreset">✕ 删除预设</button>
+            </div>
+          </div>
+          <div class="cp-help">
+            <div class="cp-help-row">
+              <span class="cp-help-k" data-i18n="cpHelpMacros">占位符</span>
+              <span class="cp-chip"><code>{{model}}</code><span data-i18n="cpMacroModel">模型ID</span></span>
+              <span class="cp-chip"><code>{{date}}</code><span data-i18n="cpMacroDate">日期</span></span>
+              <span class="cp-chip"><code>{{time}}</code><span data-i18n="cpMacroTime">时间</span></span>
+              <span class="cp-chip"><code>{{datetime}}</code><span data-i18n="cpMacroDatetime">日期时间</span></span>
+              <span class="cp-chip"><code>{{last_user}}</code><span data-i18n="cpMacroLastUser">最后一条 user 消息文本</span></span>
+            </div>
+            <div class="cp-help-row">
+              <span class="cp-help-k" data-i18n="cpHelpPos">位置（底部色条）</span>
+              <span class="cp-chip"><i class="cp-dot cp-pos-start"></i><span data-i18n="cpLegendStart">最前 — 插到 messages 开头</span></span>
+              <span class="cp-chip"><i class="cp-dot cp-pos-before_history"></i><span data-i18n="cpLegendBeforeHistory">聊天历史之前 — 位于前置 system 消息之后</span></span>
+              <span class="cp-chip"><i class="cp-dot cp-pos-after_history"></i><span data-i18n="cpLegendAfterHistory">聊天历史之后 — 追加到原始消息末尾</span></span>
+              <span class="cp-chip"><i class="cp-dot cp-pos-depth"></i><span data-i18n="cpLegendDepth">聊天内深度 — depth 从末尾往前数（0=最后一条之后）</span></span>
+              <span class="cp-chip"><i class="cp-dot cp-pos-prefill"></i><span data-i18n="cpLegendPrefill">预填充 — 末尾 assistant 消息，模型接着续写</span></span>
+            </div>
+            <div class="cp-help-row">
+              <span class="cp-help-k" data-i18n="cpHelpRole">角色（左侧色条）</span>
+              <span class="cp-chip"><i class="cp-dot cp-role-system"></i><b>system</b></span>
+              <span class="cp-chip"><i class="cp-dot cp-role-user"></i><b>user</b></span>
+              <span class="cp-chip"><i class="cp-dot cp-role-assistant"></i><b>assistant</b></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="head" data-i18n="cpEntriesTitle">📝 预设条目 <span class="hint" data-i18n="cpEntriesHint">仅显示当前预设的条目，可调整顺序</span></div>
+        <div class="body">
+          <div id="presetList"></div>
+          <div><button class="btn small" onclick="addPresetEntry()" data-i18n="btnAddEntry">＋ 添加条目</button></div>
         </div>
       </div>
     </div>
@@ -609,7 +690,7 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 </div>
 
 <script>
-var state = { aliases: [], details: [], rules: [], proxyKeys: [], modelOptions: [], modelsFetched: false, tlsCA: null };
+var state = { aliases: [], details: [], rules: [], presets: [], cpSel: 0, proxyKeys: [], modelOptions: [], modelsFetched: false, tlsCA: null };
 // 实时请求状态提前声明：applyI18n（DOMContentLoaded 时调用）会重渲染列表
 var rtState = { items: [], open: {}, paused: false, es: null, lastId: 0, enabled: true, timer: null };
 
@@ -621,8 +702,8 @@ var I18N = {
     title: 'Remote Convert Ollama · 配置管理',
     subListen: '监听 {addr} · 保存后立即写入 config.json',
     btnTest: '🔌 测试连接',
-    tabConn: '🔌 连接设置', tabSec: '🔒 安全设置', tabLog: '📜 日志设置', tabModel: '🧩 模型设置', tabRules: '✂️ 提示词替换',
-    tabRealtime: '📡 实时请求',
+    tabConn: '🔌 连接设置', tabSec: '🔒 安全设置', tabLog: '📜 日志设置', tabModel: '🧩 模型设置', tabRules: '✂️ 客户端请求提示词原文替换',
+    tabPresets: '🎭 聊天预设', tabRealtime: '📡 实时请求',
     rtTitle: '📡 实时请求查看 RealtimeLog', rtHint: '内存记录最近的请求与响应（不写磁盘），保存后立即生效',
     rtEnable: '启用：记录请求与响应到内存（供本页实时查看）',
     rtMaxEntries: '保留条数 MaxEntries（1-1000，默认 100）', rtMaxBodyLen: '请求/响应体截断长度 MaxBodyLen（字符，0=不截断，默认 8000，上限 5000000）',
@@ -645,7 +726,7 @@ var I18N = {
     rtProt_warn_inject: '注入复读警告', rtProt_assistant_loop: 'assistant 循环检测',
     rtProt_vision_proxy: '视觉代理识别', rtProt_ctx_inject: '模型上下文注入',
     rtProt_gif_normalize: 'GIF 直连转换',
-    rtProt_prompt_replace: '提示词替换', rtProt_model_alias: '模型名还原',
+    rtProt_prompt_replace: '客户端请求提示词原文替换', rtProt_chat_preset: '聊天预设注入', rtProt_model_alias: '模型名还原',
     connListen: '🖥️ 监听设置', connListenHint: '修改 IP / PORT / 端口组合需重启程序生效',
     lblIP: '监听地址 IP', lblPort: 'HTTP 端口 PORT（明文，始终启用）',
     connUpstream: '📡 上游 API', connUpstreamHint: 'OPENAI_KEY 留空表示保持当前密钥',
@@ -746,7 +827,25 @@ var I18N = {
     dlpRepeatTTL: '复读记录保留分钟 RepeatTTLMin（默认 30）',
     dlpLimitRepeatTTL: '限制复读记录有效期（关闭 = 永不过期）',
     dlpWarnPrompt: '跨请求警告提示词 WarnPrompt', dlpWarnHint: '熔断后下一轮请求自动注入 system 警告，让 AI 停止复读（只提醒一次）', dlpWarnPh: '【系统警告】你上一轮回复出现了内容重复（疑似陷入死循环）。请立即停止重复输出，直接给出最终答案，不要复读任何已输出的内容。',
-    rulesTitle: '✂️ 请求提示词替换 RequestPromptReplace', rulesHint: '自动替换请求中的指定文本', btnAddRule: '＋ 添加替换规则',
+    rulesTitle: '✂️ 客户端请求提示词原文替换 RequestPromptReplace', rulesHint: '仅替换客户端请求中的提示词原文，不改变消息结构', btnAddRule: '＋ 添加替换规则',
+    presetsTitle: '🎭 聊天预设 ChatPreset', presetsHint: '类似 SillyTavern 的提示词预设：向客户端请求注入消息、预填充等，保存后立即生效',
+    cpEnable: '启用聊天预设（仅当前激活预设生效）', cpActive: '当前预设（保存后作为激活预设生效）',
+    cpHelpMacros: '占位符', cpHelpPos: '位置（底部色条）', cpHelpRole: '角色（左侧色条）',
+    cpMacroModel: '模型ID', cpMacroDate: '日期', cpMacroTime: '时间', cpMacroDatetime: '日期时间', cpMacroLastUser: '最后一条 user 消息文本',
+    cpLegendStart: '最前 — 插到 messages 开头', cpLegendBeforeHistory: '聊天历史之前 — 位于前置 system 消息之后', cpLegendAfterHistory: '聊天历史之后 — 追加到原始消息末尾',
+    cpLegendDepth: '聊天内深度 — depth 从末尾往前数（0=最后一条之后）', cpLegendPrefill: '预填充 — 末尾 assistant 消息，模型接着续写（带 tools 的请求自动跳过）',
+    cpEntriesTitle: '📝 预设条目', cpEntriesHint: '仅显示当前预设的条目，可调整顺序',
+    btnAddPreset: '＋ 新建预设', btnImportPreset: '📥 导入酒馆预设', btnDupPreset: '⧉ 复制', btnAddEntry: '＋ 添加条目', btnDeletePreset: '✕ 删除预设',
+    cpImportNoPrompts: '文件中缺少有效的 prompts 提示词，不是可导入的酒馆预设', cpImportReadFail: '读取文件失败',
+    cpImportFail: '导入酒馆预设失败: ', cpImportOk: '✅ 已导入酒馆预设「{name}」：{enabled} 条启用 / {disabled} 条禁用（保存配置后生效）',
+    cpUnnamed: '(未命名)',
+    emptyPreset: '暂无预设，点击上方「＋ 新建预设」创建', emptyPresetEntry: '暂无条目，点击下方「＋ 添加条目」添加',
+    lblPresetName: '预设名', presetNamePh: '预设名称（唯一）',
+    lblEntryRole: '角色 Role', lblEntryPos: '位置 Position', lblEntryDepth: '深度 Depth（0=最后一条之后）',
+    lblEntryMerge: '合并到相邻同角色消息（预填充合并到末尾 assistant，不新建消息）',
+    lblEntryContent: '内容 Content（支持占位符）', entryContentPh: '提示词内容，例如：好的，我将继续以下内容：', entryNamePh: '条目名称（仅显示用）',
+    cpPosStart: '最前（messages 开头）', cpPosBeforeHistory: '聊天历史之前（前置 system 之后）', cpPosAfterHistory: '聊天历史之后（原始 messages 末尾）', cpPosDepth: '聊天内深度（depth）', cpPosPrefill: '预填充（末尾 assistant）',
+    btnMoveUp: '上移', btnMoveDown: '下移',
     btnReload: '🔄 重新加载', btnSave: '💾 保存配置', btnLogout: '🔒 退出登录',
     loginTitle: '配置管理已加锁', loginSub: '请输入访问密码以继续', loginPwPh: '访问密码', btnUnlock: '🔓 解锁',
     // 动态渲染文本
@@ -773,8 +872,8 @@ var I18N = {
     title: 'Remote Convert Ollama · Config',
     subListen: 'Listening {addr} · saved to config.json immediately',
     btnTest: '🔌 Test Connection',
-    tabConn: '🔌 Connection', tabSec: '🔒 Security', tabLog: '📜 Logging', tabModel: '🧩 Models', tabRules: '✂️ Prompt Replace',
-    tabRealtime: '📡 Realtime',
+    tabConn: '🔌 Connection', tabSec: '🔒 Security', tabLog: '📜 Logging', tabModel: '🧩 Models', tabRules: '✂️ Client Prompt Text Replace',
+    tabPresets: '🎭 Chat Presets', tabRealtime: '📡 Realtime',
     rtTitle: '📡 Realtime Request Viewer RealtimeLog', rtHint: 'Keeps recent requests and responses in memory (no disk writes); takes effect immediately after save',
     rtEnable: 'Enable: record requests and responses in memory (viewable on this page)',
     rtMaxEntries: 'Max entries MaxEntries (1-1000, default 100)', rtMaxBodyLen: 'Body truncation length MaxBodyLen (chars, 0 = no truncation, default 8000, max 5000000)',
@@ -797,7 +896,7 @@ var I18N = {
     rtProt_warn_inject: 'Repeat warning injected', rtProt_assistant_loop: 'Assistant loop detected',
     rtProt_vision_proxy: 'Vision proxy', rtProt_ctx_inject: 'Model context injected',
     rtProt_gif_normalize: 'GIF direct conversion',
-    rtProt_prompt_replace: 'Prompt replaced', rtProt_model_alias: 'Model name restored',
+    rtProt_prompt_replace: 'Client prompt text replaced', rtProt_chat_preset: 'Chat preset injected', rtProt_model_alias: 'Model name restored',
     connListen: '🖥️ Listen Settings', connListenHint: 'IP / PORT / port combination changes require restart',
     lblIP: 'Listen IP', lblPort: 'HTTP port PORT (plaintext, always on)',
     connUpstream: '📡 Upstream API', connUpstreamHint: 'Leave OPENAI_KEY empty to keep current key',
@@ -898,7 +997,25 @@ var I18N = {
     dlpRepeatTTL: 'Repeat record TTL minutes RepeatTTLMin (default 30)',
     dlpLimitRepeatTTL: 'Limit repeat record TTL (off = never expires)',
     dlpWarnPrompt: 'Cross-request warning prompt WarnPrompt', dlpWarnHint: 'After tripping, inject a system warning into the next request so the AI stops repeating (once only)', dlpWarnPh: '[System warning] Your previous reply contained duplicated content (possible loop). Stop repeating immediately and give the final answer directly. Do not repeat any already-output text.',
-    rulesTitle: '✂️ Request Prompt Replace RequestPromptReplace', rulesHint: 'Automatically replace specified text in requests', btnAddRule: '＋ Add Rule',
+    rulesTitle: '✂️ Client Request Prompt Text Replace RequestPromptReplace', rulesHint: 'Replace text directly inside client prompt messages only (message structure unchanged)', btnAddRule: '＋ Add Rule',
+    presetsTitle: '🎭 Chat Presets ChatPreset', presetsHint: 'SillyTavern-style prompt presets: inject messages into the client request, including prefill; takes effect on save',
+    cpEnable: 'Enable chat presets (only the active preset applies)', cpActive: 'Current preset (becomes active on save)',
+    cpHelpMacros: 'Placeholders', cpHelpPos: 'Position (bottom stripe)', cpHelpRole: 'Role (left stripe)',
+    cpMacroModel: 'model ID', cpMacroDate: 'date', cpMacroTime: 'time', cpMacroDatetime: 'datetime', cpMacroLastUser: 'last user message text',
+    cpLegendStart: 'Top — start of messages', cpLegendBeforeHistory: 'Before Chat History — after leading system messages', cpLegendAfterHistory: 'After Chat History — append after the original messages',
+    cpLegendDepth: 'In-chat depth — count back from the end (0 = after last message)', cpLegendPrefill: 'Prefill — trailing assistant message the model continues from (skipped on tool requests)',
+    cpEntriesTitle: '📝 Preset Entries', cpEntriesHint: 'Shows entries of the current preset only; order can be adjusted',
+    btnAddPreset: '＋ New Preset', btnImportPreset: '📥 Import SillyTavern', btnDupPreset: '⧉ Duplicate', btnAddEntry: '＋ Add Entry', btnDeletePreset: '✕ Delete Preset',
+    cpImportNoPrompts: 'No valid prompts found — not an importable SillyTavern preset', cpImportReadFail: 'Failed to read file',
+    cpImportFail: 'SillyTavern preset import failed: ', cpImportOk: '✅ Imported SillyTavern preset "{name}": {enabled} enabled / {disabled} disabled (save config to apply)',
+    cpUnnamed: '(unnamed)',
+    emptyPreset: 'No preset yet — click "＋ New Preset" above', emptyPresetEntry: 'No entries yet — click "＋ Add Entry" below',
+    lblPresetName: 'Preset name', presetNamePh: 'Preset name (unique)',
+    lblEntryRole: 'Role', lblEntryPos: 'Position', lblEntryDepth: 'Depth (0 = after last message)',
+    lblEntryMerge: 'Merge into adjacent same-role message (prefill merges into trailing assistant instead of adding a new message)',
+    lblEntryContent: 'Content (placeholders supported)', entryContentPh: 'Prompt content, e.g. Sure, here is the continuation:', entryNamePh: 'Entry name (display only)',
+    cpPosStart: 'Top (start of messages)', cpPosBeforeHistory: 'Before Chat History (after leading system messages)', cpPosAfterHistory: 'After Chat History (end of original messages)', cpPosDepth: 'In-chat depth', cpPosPrefill: 'Prefill (assistant at end)',
+    btnMoveUp: 'Move up', btnMoveDown: 'Move down',
     btnReload: '🔄 Reload', btnSave: '💾 Save Config', btnLogout: '🔒 Logout',
     loginTitle: 'Config Locked', loginSub: 'Enter access password to continue', loginPwPh: 'Access password', btnUnlock: '🔓 Unlock',
     emptyAlias: 'No aliases', emptyDetail: 'No model settings', emptyRule: 'No rules',
@@ -958,7 +1075,7 @@ function applyI18n(){
   // 语言按钮
   $('btnLang').textContent = currentLang === 'zh-CN' ? '🌐 EN' : '🌐 中文';
   // 动态渲染的列表
-  renderAliases(); renderDetails(); renderRules(); renderProxyKeys();
+  renderAliases(); renderDetails(); renderRules(); renderPresets(); renderProxyKeys();
   // 实时请求列表（保护徽章文案随语言切换即时刷新）
   rtRenderAll();
   var pb = $('rtPauseBtn');
@@ -1555,6 +1672,37 @@ async function loadCfg(notify){
       });
     }
     renderRules();
+
+    // 聊天预设（ChatPreset）：下拉框选择当前预设，仅渲染当前预设的条目
+    var cp = c.ChatPreset || {};
+    state.presets = [];
+    (cp.Presets || []).forEach(function(p){
+      var np = { name: p.Name || '', entries: [] };
+      (p.Entries || []).forEach(function(e){
+        // 兼容旧位置名：after_system → before_history，bottom → after_history
+        var pos = e.Position || 'after_history';
+        if(pos === 'after_system'){ pos = 'before_history'; }
+        else if(pos === 'bottom'){ pos = 'after_history'; }
+        np.entries.push({
+          enable: e.Enable !== false,
+          name: e.Name || '',
+          role: e.Role || 'system',
+          content: e.Content || '',
+          position: pos,
+          depth: e.Depth != null ? e.Depth : '',
+          merge: !!e.Merge
+        });
+      });
+      state.presets.push(np);
+    });
+    state.cpSel = 0;
+    if(cp.Active){
+      for(var ci = 0; ci < state.presets.length; ci++){
+        if((state.presets[ci].name || '').trim() === cp.Active){ state.cpSel = ci; break; }
+      }
+    }
+    $('CpEnable').checked = !!cp.Enable;
+    renderPresets();
     updateListenAddr();
     // 首次加载时静默拉一次上游模型列表（失败不打扰用户；之后靠「获取模型列表」按钮手动刷新）
     if(!state.modelsFetched){ fetchModelList(null, true); }
@@ -1665,6 +1813,294 @@ function addAlias(){ state.aliases.push({ key: '', value: '' }); renderAliases()
 function addDetail(){ state.details.push({ model: '', cl: '', mot: '', caps: '', vpm: '', vpp: '', vq: '', vqp: '70' }); renderDetails(); }
 function addRule(){ state.rules.push({ name: '', enable: true, mode: 'normal', role: '', index: '', prompt: '', replace: '' }); renderRules(); }
 function removeAt(arr, i, render){ arr.splice(i, 1); render(); }
+
+// ================= 聊天预设（ChatPreset） =================
+// 预设用下拉框管理，页面只渲染当前选中的预设，避免预设多了页面被拉得很长
+function cpPosKeys(){ return ['start', 'before_history', 'after_history', 'depth', 'prefill']; }
+function cpPosLabel(pos){
+  var map = { start: 'cpPosStart', before_history: 'cpPosBeforeHistory', after_history: 'cpPosAfterHistory', depth: 'cpPosDepth', prefill: 'cpPosPrefill' };
+  return t(map[pos] || 'cpPosAfterHistory');
+}
+function cpUsedNames(){
+  var used = {};
+  state.presets.forEach(function(p){ used[(p.name || '').trim()] = true; });
+  return used;
+}
+function cpNextPresetName(){
+  var used = cpUsedNames();
+  for(var n = 1; ; n++){
+    var name = '预设 ' + n;
+    if(!used[name]){ return name; }
+  }
+}
+function cpDupPresetName(base){
+  var used = cpUsedNames();
+  base = (base || '预设').trim();
+  var cand = base + ' 副本';
+  if(!used[cand]){ return cand; }
+  for(var n = 2; ; n++){
+    cand = base + ' 副本 ' + n;
+    if(!used[cand]){ return cand; }
+  }
+}
+function cpCurPreset(){
+  if(state.cpSel < 0 || state.cpSel >= state.presets.length){ return null; }
+  return state.presets[state.cpSel];
+}
+function cpSyncSelectLabels(){
+  var sel = $('CpActive');
+  if(!sel){ return; }
+  state.presets.forEach(function(p, i){
+    if(sel.options[i]){ sel.options[i].textContent = (p.name || '').trim() || t('cpUnnamed'); }
+  });
+}
+function onCpSelectChange(){
+  var v = parseInt($('CpActive').value, 10);
+  state.cpSel = isNaN(v) ? 0 : v;
+  renderPresets();
+}
+function onCpNameInput(){
+  var p = cpCurPreset();
+  if(!p){ return; }
+  p.name = $('CpName').value;
+  cpSyncSelectLabels();
+}
+function addPreset(){
+  state.presets.push({ name: cpNextPresetName(), entries: [] });
+  state.cpSel = state.presets.length - 1;
+  renderPresets();
+}
+function dupPreset(){
+  var p = cpCurPreset();
+  if(!p){ return; }
+  var copy = { name: cpDupPresetName(p.name || '预设'), entries: JSON.parse(JSON.stringify(p.entries || [])) };
+  state.presets.splice(state.cpSel + 1, 0, copy);
+  state.cpSel = state.cpSel + 1;
+  renderPresets();
+}
+function removePreset(){
+  if(!cpCurPreset()){ return; }
+  state.presets.splice(state.cpSel, 1);
+  if(state.cpSel >= state.presets.length){ state.cpSel = state.presets.length - 1; }
+  if(state.cpSel < 0){ state.cpSel = 0; }
+  renderPresets();
+}
+function addPresetEntry(){
+  var p = cpCurPreset();
+  if(!p){ return; }
+  p.entries.push({ enable: true, name: '', role: 'system', content: '', position: 'before_history', depth: '', merge: false });
+  renderPresets();
+}
+
+// ================= 酒馆预设导入（SillyTavern preset JSON） =================
+// 酒馆预设把提示词定义（prompts）和发送顺序（prompt_order）分开保存：
+//   prompts[]：{identifier, name, content, role, enabled, marker, injection_position, injection_depth}
+//   prompt_order[].order[]：{identifier, enabled}（列表顺序即相对位置，character_id=100001 为默认顺序）
+// 转换规则：
+//   - marker=true 是酒馆内置插槽（Chat History / 角色卡等），由酒馆客户端填充，跳过；只记录 chatHistory 分界位置
+//   - injection_position=1（ABSOLUTE / In-Chat）→ depth，Depth=injection_depth
+//   - injection_position=0（RELATIVE）→ 按 Chat History 标记分界：之前 before_history，之后 after_history
+//   - 空内容跳过；enabled 状态原样保留（禁用条目可在页面手动启用）
+//   - 顶层 assistant_prefill 非空时追加为 prefill 条目
+function cpNormSillyTavernOrder(po){
+  if(Array.isArray(po)){
+    if(!po.length){ return null; }
+    // 兼容两种结构：直接的 [{identifier, enabled}] 或 [{character_id, order: [...]}]
+    if(po[0] && typeof po[0].identifier === 'string'){ return po; }
+    var def = null, first = null;
+    for(var i = 0; i < po.length; i++){
+      var g = po[i];
+      if(!g || !Array.isArray(g.order) || !g.order.length){ continue; }
+      if(!first){ first = g.order; }
+      if(g.character_id === 100001){ def = g.order; break; }
+    }
+    return def || first;
+  }
+  if(po && Array.isArray(po.order)){ return po.order; }
+  return null;
+}
+function cpConvertSillyTavernPreset(obj){
+  if(!obj || typeof obj !== 'object'){ throw new Error(t('cpImportNoPrompts')); }
+  var prompts = Array.isArray(obj.prompts) ? obj.prompts : null;
+  if(!prompts || !prompts.length){ throw new Error(t('cpImportNoPrompts')); }
+
+  var pdefs = {};
+  prompts.forEach(function(p){ if(p && p.identifier){ pdefs[p.identifier] = p; } });
+
+  var order = cpNormSillyTavernOrder(obj.prompt_order);
+  if(!order){
+    // 无 prompt_order：退化为 prompts 原顺序
+    order = prompts.map(function(p){ return { identifier: p.identifier, enabled: p.enabled !== false }; });
+  }
+
+  var histIdx = -1;
+  for(var i = 0; i < order.length; i++){
+    var it = order[i];
+    var pr = it ? pdefs[it.identifier] : null;
+    var isHistory = it && (it.identifier === 'chatHistory' || (pr && pr.marker && String(pr.name || '').toLowerCase() === 'chat history'));
+    if(isHistory){ histIdx = i; break; }
+  }
+
+  var entries = [];
+  var enabledCount = 0, disabledCount = 0;
+  for(var oi = 0; oi < order.length; oi++){
+    var item = order[oi];
+    if(!item || !item.identifier){ continue; }
+    var p = pdefs[item.identifier];
+    if(!p || p.marker){ continue; }
+    var content = (p.content == null) ? '' : String(p.content);
+    if(!content.trim()){ continue; }
+    // 酒馆实际以 prompt_order 条目的 enabled 控制发送（prompts[].enabled 仅为定义侧默认值）
+    var enabled = (item.enabled != null) ? (item.enabled !== false) : (p.enabled !== false);
+    var role = String(p.role || 'system').toLowerCase().trim();
+    if(role !== 'system' && role !== 'user' && role !== 'assistant'){ role = 'system'; }
+    var position = 'before_history';
+    var depth = '';
+    if(parseInt(p.injection_position, 10) === 1){
+      var d = parseInt(p.injection_depth, 10);
+      if(isNaN(d) || d < 0){ d = 4; }
+      position = 'depth';
+      depth = String(d);
+    } else if(histIdx >= 0 && oi > histIdx){
+      position = 'after_history';
+    }
+    entries.push({ enable: enabled, name: String(p.name || '').trim(), role: role, content: content, position: position, depth: depth, merge: false });
+    if(enabled){ enabledCount++; } else { disabledCount++; }
+  }
+
+  var prefill = (obj.assistant_prefill == null) ? '' : String(obj.assistant_prefill);
+  if(prefill.trim()){
+    entries.push({ enable: true, name: 'assistant_prefill', role: 'assistant', content: prefill, position: 'prefill', depth: '', merge: true });
+  }
+  return { entries: entries, enabled: enabledCount, disabled: disabledCount };
+}
+function cpUniquePresetName(base){
+  var used = cpUsedNames();
+  base = (base || '').trim() || '酒馆预设';
+  if(!used[base]){ return base; }
+  return cpDupPresetName(base);
+}
+function triggerPresetImport(){
+  var input = $('CpImportFile');
+  if(input){ input.value = ''; input.click(); }
+}
+function onPresetImportFile(input){
+  var file = input && input.files && input.files[0];
+  if(!file){ return; }
+  var reader = new FileReader();
+  reader.onload = function(){
+    try{
+      var obj = JSON.parse(String(reader.result || ''));
+      var res = cpConvertSillyTavernPreset(obj);
+      if(!res.entries.length){ throw new Error(t('cpImportNoPrompts')); }
+      var base = String(file.name || '').replace(/\.json$/i, '').trim() || '酒馆预设';
+      var np = { name: cpUniquePresetName(base), entries: res.entries };
+      state.presets.push(np);
+      state.cpSel = state.presets.length - 1;
+      renderPresets();
+      toast(t('cpImportOk', { name: np.name, enabled: res.enabled, disabled: res.disabled }));
+    }catch(e){
+      toast(t('cpImportFail') + (e && e.message ? e.message : e), 'err');
+    }
+  };
+  reader.onerror = function(){ toast(t('cpImportFail') + t('cpImportReadFail'), 'err'); };
+  reader.readAsText(file, 'utf-8');
+  input.value = '';
+}
+function removePresetEntry(ei){
+  var p = cpCurPreset();
+  if(!p){ return; }
+  p.entries.splice(ei, 1);
+  renderPresets();
+}
+function movePresetEntry(ei, dir){
+  var p = cpCurPreset();
+  if(!p){ return; }
+  var ni = ei + dir;
+  if(ni < 0 || ni >= p.entries.length){ return; }
+  var tmp = p.entries[ei]; p.entries[ei] = p.entries[ni]; p.entries[ni] = tmp;
+  renderPresets();
+}
+function onPresetPosChange(ei, val){
+  var p = cpCurPreset();
+  if(!p || !p.entries[ei]){ return; }
+  p.entries[ei].position = val;
+  if(val === 'prefill'){ p.entries[ei].role = 'assistant'; }
+  renderPresets();
+}
+function onPresetRoleChange(ei, val){
+  var p = cpCurPreset();
+  if(!p || !p.entries[ei]){ return; }
+  p.entries[ei].role = val;
+  renderPresets();
+}
+function renderPresets(){
+  var sel = $('CpActive');
+  var nameInput = $('CpName');
+  var box = $('presetList');
+  if(!sel || !box){ return; }
+  var dupBtn = $('CpDupBtn'), delBtn = $('CpDelBtn');
+  if(state.cpSel < 0 || state.cpSel >= state.presets.length){ state.cpSel = state.presets.length ? 0 : -1; }
+
+  // 下拉框选项：value 用索引，避免重名预设互相冲突
+  var opts = '';
+  state.presets.forEach(function(p, i){
+    var nm = (p.name || '').trim() || t('cpUnnamed');
+    opts += '<option value="' + i + '"' + (i === state.cpSel ? ' selected' : '') + '>' + esc(nm) + '</option>';
+  });
+  sel.innerHTML = opts;
+  sel.disabled = !state.presets.length;
+  if(state.cpSel >= 0){ sel.value = String(state.cpSel); }
+  if(dupBtn){ dupBtn.disabled = !state.presets.length; }
+  if(delBtn){ delBtn.disabled = !state.presets.length; }
+  if(nameInput){
+    nameInput.disabled = !state.presets.length;
+    nameInput.value = state.presets.length ? (state.presets[state.cpSel].name || '') : '';
+  }
+
+  box.innerHTML = '';
+  if(!state.presets.length){
+    box.innerHTML = '<div class="empty">' + esc(t('emptyPreset')) + '</div>';
+    return;
+  }
+  var p = state.presets[state.cpSel];
+  if(!p.entries.length){
+    box.innerHTML = '<div class="empty">' + esc(t('emptyPresetEntry')) + '</div>';
+    return;
+  }
+  p.entries.forEach(function(e, ei){
+    var isPrefill = e.position === 'prefill';
+    var isDepth = e.position === 'depth';
+    var roleOpts = '';
+    ['system', 'user', 'assistant'].forEach(function(r){
+      roleOpts += '<option value="' + r + '"' + (e.role === r ? ' selected' : '') + '>' + r + '</option>';
+    });
+    var posOpts = '';
+    cpPosKeys().forEach(function(pos){
+      posOpts += '<option value="' + pos + '"' + (e.position === pos ? ' selected' : '') + '>' + esc(cpPosLabel(pos)) + '</option>';
+    });
+    var item = document.createElement('div');
+    var roleCls = ['system', 'user', 'assistant'].indexOf(e.role) >= 0 ? e.role : 'system';
+    var posCls = cpPosKeys().indexOf(e.position) >= 0 ? e.position : 'after_history';
+    item.className = 'card-item cp-role-' + roleCls + ' cp-pos-' + posCls;
+    item.innerHTML =
+      '<div class="item-head">' +
+        '<label class="switch"><input type="checkbox" ' + (e.enable ? 'checked' : '') + ' onchange="state.presets[state.cpSel].entries[' + ei + '].enable=this.checked"><span class="track"></span><span class="lbl">' + esc(t('lblEnable')) + '</span></label>' +
+        '<input type="text" style="flex:1" value="' + esc(e.name) + '" placeholder="' + esc(t('entryNamePh')) + '" oninput="state.presets[state.cpSel].entries[' + ei + '].name=this.value">' +
+        '<button class="btn small" onclick="movePresetEntry(' + ei + ',-1)"' + (ei === 0 ? ' disabled' : '') + ' title="' + esc(t('btnMoveUp')) + '">↑</button>' +
+        '<button class="btn small" onclick="movePresetEntry(' + ei + ',1)"' + (ei === p.entries.length - 1 ? ' disabled' : '') + ' title="' + esc(t('btnMoveDown')) + '">↓</button>' +
+        '<button class="btn danger" onclick="removePresetEntry(' + ei + ')" title="' + esc(t('btnDelete')) + '">✕</button>' +
+      '</div>' +
+      '<div class="grid3">' +
+        '<div class="row"><label>' + esc(t('lblEntryRole')) + '</label><select ' + (isPrefill ? 'disabled' : '') + ' onchange="onPresetRoleChange(' + ei + ',this.value)">' + roleOpts + '</select></div>' +
+        '<div class="row"><label>' + esc(t('lblEntryPos')) + '</label><select onchange="onPresetPosChange(' + ei + ',this.value)">' + posOpts + '</select></div>' +
+        '<div class="row"><label>' + esc(t('lblEntryDepth')) + '</label><input type="number" min="0" value="' + esc(e.depth) + '" placeholder="0"' + (isDepth ? '' : ' disabled') + ' oninput="state.presets[state.cpSel].entries[' + ei + '].depth=this.value"></div>' +
+      '</div>' +
+      '<div class="row"><label class="switch"><input type="checkbox" ' + (e.merge ? 'checked' : '') + ' onchange="state.presets[state.cpSel].entries[' + ei + '].merge=this.checked"><span class="track"></span><span class="lbl">' + esc(t('lblEntryMerge')) + '</span></label></div>' +
+      '<div class="row"><label>' + esc(t('lblEntryContent')) + '</label><textarea rows="4" placeholder="' + esc(t('entryContentPh')) + '" oninput="state.presets[state.cpSel].entries[' + ei + '].content=this.value">' + esc(e.content) + '</textarea></div>';
+    box.appendChild(item);
+  });
+}
 
 // 末日循环保护：总开关关闭时子选项置灰禁用（分级联动）
 // 注意：ThinkTag 思考标签消毒独立于总开关生效，不参与置灰
@@ -1891,6 +2327,31 @@ function collectCfg(){
     rules[r.name] = o;
   });
 
+  // 聊天预设（ChatPreset）：跳过空名预设
+  var presets = [];
+  state.presets.forEach(function(p){
+    var pname = (p.name || '').trim();
+    if(!pname) return;
+    var entries = [];
+    (p.entries || []).forEach(function(e){
+      var ent = {
+        Enable: !!e.enable,
+        Name: (e.name || '').trim(),
+        Role: e.role || 'system',
+        Content: e.content || '',
+        Position: e.position || 'after_history'
+      };
+      if(ent.Position === 'prefill'){ ent.Role = 'assistant'; }
+      if(ent.Position === 'depth'){
+        var d = parseInt(e.depth, 10);
+        ent.Depth = (isNaN(d) || d < 0) ? 0 : d;
+      }
+      if(e.merge){ ent.Merge = true; }
+      entries.push(ent);
+    });
+    presets.push({ Name: pname, Entries: entries });
+  });
+
   return {
     IP: $('IP').value.trim(),
     PORT: $('PORT').value.trim(),
@@ -1993,7 +2454,12 @@ function collectCfg(){
     }),
     ModelAlias: aliases,
     ModelDetailedSettings: details,
-    RequestPromptReplace: rules
+    RequestPromptReplace: rules,
+    ChatPreset: {
+      Enable: $('CpEnable').checked,
+      Active: (state.cpSel >= 0 && state.presets[state.cpSel]) ? (state.presets[state.cpSel].name || '').trim() : '',
+      Presets: presets
+    }
   };
 }
 
@@ -2256,6 +2722,7 @@ var RT_PROT_META = {
   'gif-normalize': { cls: 'proc', icon: '🎞' },
   'ctx-inject': { cls: 'proc', icon: '🧭' },
   'prompt-replace': { cls: 'proc', icon: '✂' },
+  'chat-preset': { cls: 'proc', icon: '🎭' },
   'model-alias': { cls: 'proc', icon: '🔧' }
 };
 

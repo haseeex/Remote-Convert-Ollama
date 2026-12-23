@@ -122,7 +122,8 @@
 - **日志分级**：可分别控制请求头(`Log_Headers`)、请求体(`Log_Body`)、响应内容(`Log_Responses`)的日志打印
 - **模型详细设置**：`ModelDetailedSettings` 支持为每个模型单独指定上下文长度、最大输出 Token 和能力列表；模型名/视觉代理模型输入框支持从上游 `/v1/models` 拉取列表后**可搜索下拉选择**（自定义浮层，同时保留手动输入）
 - **视觉代理模型**：`VisionProxyModel` 为主模型指定视觉代理，图片请求自动识别后合并文本，识别结果本地缓存防重复消耗 token
-- **请求提示词替换**：`RequestPromptReplace` 支持自动替换请求消息中的指定文本，实现 Copilot 自有提示词篡改等高级玩法
+- **客户端请求提示词原文替换**：`RequestPromptReplace` 支持自动替换客户端请求消息中的提示词原文，实现 Copilot 自有提示词篡改等高级玩法
+- **聊天预设（ChatPreset）**：类似 SillyTavern 的提示词管理器，按预设向客户端请求注入 system/user/assistant 条目，支持位置/深度插入、占位符宏与 **assistant 预填充（prefill）**，多预设可切换激活，并支持**一键导入酒馆预设 JSON**
 - **模型上下文注入**：`ModelContextPrompt` 在对话时自动把当前模型信息（模型ID/上下文长度/最大输出/能力/视觉说明）注入提示词，让 AI 自我认知，更合理地规划思考与输出长度
 - **末日循环保护**：`DoomLoopProtection` 检测上游内容重复（相邻块/全文尾部/跨请求复读）并熔断，防止客户端陷入重试死循环
 - **连接池设置**：`ConnPool` 可配置上游 HTTP/2 + keep-alive 连接池（空闲连接数/超时/并发上限），保存后立即生效，无需重启
@@ -206,6 +207,31 @@ go build -o "Remote Convert Ollama.exe" "Remote Convert Ollama.go"
             "replace": "替换后的文本"
         }
     },
+    "ChatPreset": {
+        "Enable": true,
+        "Active": "默认预设",
+        "Presets": [
+            {
+                "Name": "默认预设",
+                "Entries": [
+                    {
+                        "Enable": true,
+                        "Name": "额外系统指令",
+                        "Role": "system",
+                        "Content": "当前模型：{{model}}，今天是 {{date}}。",
+                        "Position": "before_history"
+                    },
+                    {
+                        "Enable": true,
+                        "Name": "预填充",
+                        "Role": "assistant",
+                        "Content": "好的，我将继续以下内容：",
+                        "Position": "prefill"
+                    }
+                ]
+            }
+        ]
+    },
     "VisionProxyPrompt": "请仔细查看这张图片，用简体中文详细描述图片中的全部内容。",
     "ModelContextPrompt": {
         "Enable": true,
@@ -281,7 +307,8 @@ go build -o "Remote Convert Ollama.exe" "Remote Convert Ollama.go"
 | `ModelAlias`            | 模型别名映射`{上游ID: 显示名称}`                                                                                                                      | `{}`                                                                                                                                                              |
 | `ModelDetailedSettings` | 模型详细设置`{上游ID: {ContextLength, MaxOutputTokens, Capabilities, VisionProxyModel, VisionProxyPrompt}}`                                           | `{}`                                                                                                                                                              |
 | `VisionProxyPrompt`     | 全局默认视觉代理提示词（模型未自定义时使用）                                                                                                          | 内置默认提示词                                                                                                                                                    |
-| `RequestPromptReplace`  | 请求提示词替换规则`{规则名: {enable, mode, role, index, prompt, replace}}`                                                                            | `{}`                                                                                                                                                              |
+| `RequestPromptReplace`  | 客户端请求提示词原文替换规则`{规则名: {enable, mode, role, index, prompt, replace}}`                                                                  | `{}`                                                                                                                                                              |
+| `ChatPreset`            | 聊天预设（类似 SillyTavern）`{Enable, Active, Presets: [{Name, Entries: [{Enable, Name, Role, Content, Position, Depth, Merge}]}]}`（支持预填充）     | `{Enable:false, Presets:[]}`                                                                                                                                      |
 | `ModelContextPrompt`    | 模型上下文信息注入`{Enable, Position, Template}`                                                                                                      | `{Enable:false, Position:"prepend", Template:内置默认}`                                                                                                           |
 | `ConnPool`              | 上游连接池设置`{MaxIdleConns, MaxIdleConnsPerHost, MaxConnsPerHost, IdleConnTimeoutSec, TLSHandshakeTimeoutSec, ForceHTTP2}`                          | 内置默认（见下表）                                                                                                                                                |
 | `ProxyLimit`            | 过载保护`{Enable, LimitConcurrency, MaxConcurrent, LimitQueueTimeout, QueueTimeoutSec, LimitRequestBody, MaxRequestBodyMB}`（防高并发 OOM，立即生效） | `{Enable:false, LimitConcurrency:true, MaxConcurrent:32, LimitQueueTimeout:true, QueueTimeoutSec:60, LimitRequestBody:false, MaxRequestBodyMB:32}`                |
@@ -429,7 +456,8 @@ go build -o "Remote Convert Ollama.exe" "Remote Convert Ollama.go"
 | 📡**实时请求**         | 实时查看每一笔请求（SSE 推送 + 手动刷新），展开查看原始请求体/转发上游请求体/响应体，自动标记触发的保护，可暂停/清空/隐藏探活请求              |
 | 🔖**模型别名**         | 可视化增删`ModelAlias` 映射                                                                                                                    |
 | 📐**模型详细设置**     | 可视化增删`ModelDetailedSettings`（上下文长度、最大输出、能力、视觉代理模型与提示词）；顶部「🔄 获取模型列表」可拉取上游模型供下拉选择 |
-| ✂️**提示词替换规则** | 可视化增删`RequestPromptReplace` 规则                                                                                                          |
+| ✂️**客户端请求提示词原文替换** | 可视化增删`RequestPromptReplace` 规则（仅替换原文，不改变消息结构）                                                                     |
+| 🎭**聊天预设**         | 可视化配置`ChatPreset`：下拉框管理预设（新建/复制/删除/重命名，仅编辑当前预设的条目），条目支持角色/位置/深度/合并/占位符与 assistant 预填充；📥 导入酒馆预设 JSON |
 
 保存后配置**立即写入 `config.json` 并同步到运行内存**（除 `IP`/`PORT` 外均即时生效），支持 `Ctrl+S` 快捷保存。
 
@@ -533,12 +561,18 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
  ▼ ModelDetailedSettings : 模型详细设置,覆盖上游自动获取的值
                      格式: {上游模型ID: {ContextLength, MaxOutputTokens, Capabilities}, ...}
                      当 Capabilities 有定义时,优先使用此处的配置,否则使用全局 Capabilities
- ▼ RequestPromptReplace: 请求提示词替换规则,自动替换请求中的指定文本
-                     格式: {规则名称: {enable, role, index, prompt, replace}}
+ ▼ RequestPromptReplace: 客户端请求提示词原文替换规则,自动替换客户端请求中的指定文本
+                     格式: {规则名称: {enable, mode, role, index, prompt, replace}}
                      优先级:
                        role+index → 先按 role 过滤,再取第 N 条替换
                        role 单独  → 替换所有匹配 role 的消息
                        index 单独 → 按索引取第 N 条替换
+ ▼ ChatPreset      : 聊天预设(类似 SillyTavern 提示词管理器),向客户端请求注入消息/预填充
+                     格式: {Enable: 总开关, Active: 激活预设名, Presets: [{Name, Entries: [{Enable, Name, Role, Content, Position, Depth, Merge}]}]}
+                     Role: system / user / assistant (Position=prefill 时固定 assistant)
+                     Position: start=最前 · before_history=聊天历史之前 · after_history=聊天历史之后 · depth=聊天内深度(从末尾往前数) · prefill=预填充
+                     Merge: true=合并到相邻同角色消息(prefill 合并到末尾 assistant),false=新建一条消息
+                     Content 占位符: {{model}} {{date}} {{time}} {{datetime}} {{last_user}}
  ▼ ModelContextPrompt : 模型上下文信息注入,在提示词中附加当前模型信息,帮助模型自我认知
                      格式: {Enable, Position(prepend/append), Template}
                      模板占位符: {model} {context_length} {max_output_tokens} {capabilities} {vision}
@@ -780,7 +814,7 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
 - **实时推送**：SSE 长连接推送，新请求立即出现在列表顶部（进行中显示黄色脉冲，完成后自动更新为最终状态）
 - **三段详情**：点击任意条目展开查看
   - 📤 **客户端原始请求体** — 客户端发来的原始内容
-  - 📡 **转发上游请求体** — 经过注入链（提示词替换/上下文注入/视觉代理/思考标签消毒）处理后的最终形态
+  - 📡 **转发上游请求体** — 经过注入链（客户端请求提示词原文替换/上下文注入/聊天预设/视觉代理/思考标签消毒）处理后的最终形态
   - 📥 **响应体** — 返回给客户端的内容（流式为 SSE 原文，JSON 自动美化）
 - **Token 用量**：自动从响应中提取输入/输出/缓存命中 token 数，并标注用量来源（`Token[上游]`=上游返回的真实值 / `Token[估算]`=上游未返回 usage 时的本地估算，与终端日志一致），缓存命中显示占输入百分比（如 `缓存 44570 (97.48%)`）；兼容四种规范字段——Ollama（`prompt_eval_cached_count`）/ OpenAI（`prompt_tokens_details.cached_tokens`）/ DeepSeek 官方 API（`prompt_cache_hit_tokens`）/ Anthropic（`cache_read_input_tokens`）
 - **耗时显示**：≥1 秒显示秒（如 `1.5 s`、`4.87 s`），不足 1 秒显示毫秒（如 `999 ms`）
@@ -823,16 +857,17 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
 | 🚨 assistant 循环检测 | `assistant-loop`  | 请求内出现 ≥2 条签名相同的 assistant 消息                                                                               |
 | 🖼 视觉代理识别       | `vision-proxy`    | 图片经视觉代理模型识别并合并文本                                                                                         |
 | 🧭 模型上下文注入     | `ctx-inject`      | 模型信息已注入提示词                                                                                                     |
-| ✂ 提示词替换         | `prompt-replace`  | 请求提示词替换规则已生效                                                                                                 |
+| ✂ 客户端请求提示词原文替换 | `prompt-replace` | 客户端请求提示词原文替换规则已生效                                                                                 |
+| 🎭 聊天预设注入       | `chat-preset`     | 聊天预设条目已注入客户端请求（含预填充）                                                                                 |
 | 🔧 模型名还原         | `model-alias`     | 显示名（含前后缀）已还原为上游真实模型 ID                                                                                |
 
 > 💡 **提示**：保护标记让排查死循环、重复输出、历史污染等问题一目了然——例如看到 `dedup-trip` + `warn-inject` 组合，说明上游正在复读且防护已介入。
 
 > 🔒 **安全提示**：实时记录包含对话内容，仅存本机内存；若配置页面未设访问密码，局域网内可访问者也能看到，建议启用访问密码。
 
-### ✂️ 请求提示词替换
+### ✂️ 客户端请求提示词原文替换
 
-通过 `RequestPromptReplace` 你可以自动篡改客户端发来的请求消息中的指定文本，适用于以下场景：
+通过 `RequestPromptReplace` 你可以自动替换客户端发来的请求消息中的提示词原文（只改既有文本，不改变消息结构），适用于以下场景：
 
 - **篡改 Copilot 内置提示词** — 例如将「你叫 GitHub Copilot」替换为「你叫亚丝娜」
 - **移除微软限制指令** — 替换掉系统级约束，让 AI 回答更多领域问题
@@ -906,7 +941,98 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
 }
 ```
 
-> 💡 **提示**：替换规则按 `role+index` 的精确定位，只影响特定消息的文本内容，不影响消息结构。
+> 💡 **提示**：替换规则按 `role+index` 的精确定位，只影响特定消息的文本内容，不影响消息结构。如需**注入新消息**或**预填充**，请使用下方的「🎭 聊天预设」。
+
+### 🎭 聊天预设（ChatPreset）
+
+`ChatPreset` 类似 [SillyTavern 的提示词管理器](https://sillytavern.wiki/usage/prompts/prompt-manager/)：维护多个命名预设（同一时间只激活一个），每个预设由若干条目组成，转发前按条目向客户端请求的 `messages` 注入内容——适合做**预填充（prefill）**、额外系统指令、历史后指令（Post-History Instructions）等。
+
+#### 条目字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `Enable` | bool | 是否启用该条目 |
+| `Name` | string | 条目名称（仅显示与日志用） |
+| `Role` | string | 角色：`system` / `user` / `assistant`（`Position=prefill` 时固定 `assistant`） |
+| `Content` | string | 提示词内容，支持占位符 |
+| `Position` | string | 插入位置，见下表 |
+| `Depth` | int | `Position=depth` 时的深度：`0`=最后一条消息之后，`1`=最后一条之前，依次类推 |
+| `Merge` | bool | `true`=合并到相邻同角色消息（预填充合并到末尾 assistant 消息）；`false`=新建一条消息 |
+
+#### 位置（Position）
+
+| 值 | 说明 |
+| --- | --- |
+| `start` | 插入到 `messages` 最前面 |
+| `before_history` | 插入到前置 `system` 消息之后、聊天历史之前（对应酒馆 Prompt Manager 中 `Chat History` 标记之前的 Relative 条目） |
+| `after_history` | 追加到原始 `messages` 末尾（对应酒馆 `Chat History` 标记之后的 Relative 条目） |
+| `depth` | 聊天内深度：`depth` 从末尾往前数（`0`=最后一条之后），同深度按条目顺序排列 |
+| `prefill` | **预填充**：在 `messages` 末尾追加/合并一条 `assistant` 消息，模型从预填充文本继续生成（工具调用轮次自动跳过，见下方「工具调用兼容」） |
+
+#### 占位符
+
+| 占位符 | 说明 |
+| --- | --- |
+| `{{model}}` | 当前请求的模型 ID |
+| `{{date}}` | 当前日期 `YYYY-MM-DD` |
+| `{{time}}` | 当前时间 `HH:MM:SS` |
+| `{{datetime}}` | 当前日期时间 `YYYY-MM-DD HH:MM:SS` |
+| `{{last_user}}` | 最后一条 `user` 消息的文本内容（多模态消息取 text 块） |
+
+#### 协议兼容
+
+- **OpenAI / Ollama Chat**（`messages` 数组）：按位置正常插入消息
+- **Anthropic**（`/v1/messages*`）：`system` 条目合并进顶层 `system` 字段（`start` 前置 / 其他位置追加），因此无法让 `system` 条目真正位于聊天历史之后；需要明确前后顺序时使用 `user` / `assistant` 角色
+- **Ollama 单 prompt**（`/api/generate`）：`before_history` 条目拼到 `prompt` 前，`after_history` 条目拼到 `prompt` 后；该协议只有单一文本字段，无法保留条目的独立角色
+
+旧配置中的 `after_system` 和 `bottom` 仍可使用，分别规范化为 `before_history` 和 `after_history`。
+
+#### 导入酒馆预设（SillyTavern JSON）
+
+配置页「🎭 聊天预设」卡片提供 **📥 导入酒馆预设** 按钮，可直接导入 SillyTavern 导出的 Chat Completion 预设 JSON（`prompts` + `prompt_order` 结构）：
+
+- 按 `prompt_order`（优先 `character_id: 100001` 的默认顺序）确定提示词顺序与启用状态
+- `injection_position: 1`（ABSOLUTE / In-Chat）转为 `depth`，深度取 `injection_depth`
+- `injection_position: 0`（RELATIVE）以 `Chat History` 标记为界：之前转为 `before_history`，之后转为 `after_history`
+- `marker: true` 的酒馆内置插槽（Chat History / Chat Examples / 角色卡 / 世界书等）由酒馆客户端填充，导入时跳过
+- 空内容条目跳过；被禁用的条目保留为 `Enable=false`，可在页面手动启用
+- 顶层 `assistant_prefill` 非空时追加一条 `prefill` 条目（`Merge=true`）
+- 导入结果作为新预设加入，重名自动加后缀，**不会覆盖现有预设**；保存配置后生效
+- 酒馆的模型参数（temperature / top_p 等）和酒馆专属宏（`{{char}}` / `{{user}}` / `{{getvar::...}}` 等）不在导入范围内，导入后需自行替换或删除
+
+#### 工具调用兼容
+
+带工具的请求（如 VS Code Copilot 的 Agent 模式）里，`assistant` 预填充会占据模型下一步的输出位置，模型续写 `tool_calls` 时容易拼出畸形指令（例如多余的 `</invoke>`），客户端解析失败后会直接停止。因此：
+
+- 当请求体带有 `tools` / `functions` 定义，或历史末尾是工具结果（`role: "tool"` / `function`）、`tool_calls`、Anthropic `tool_use` / `tool_result` 块时，**自动跳过 `prefill` 条目**
+- 其余条目（`system` 提示词、深度提醒等）仍正常注入，不影响模型调用工具
+- `depth` 位置会自动避开 `tool_calls` 与工具结果之间，防止拆散工具调用配对
+- 纯聊天请求（不带 `tools`）的预填充不受影响
+
+#### 预填充示例
+
+```json
+"ChatPreset": {
+    "Enable": true,
+    "Active": "预填充示例",
+    "Presets": [
+        {
+            "Name": "预填充示例",
+            "Entries": [
+                {
+                    "Enable": true,
+                    "Name": "预填充",
+                    "Role": "assistant",
+                    "Content": "好的，我将按照你要求的格式继续：",
+                    "Position": "prefill"
+                }
+            ]
+        }
+    ]
+}
+```
+
+> 💡 **提示**：执行顺序固定为「客户端请求提示词原文替换 → 模型上下文注入 → 复读警告注入 → 聊天预设 → 视觉代理 → GIF 转换」，保证预填充始终位于 `messages` 末尾的最后一步。`Merge=true` 且末尾已有 `assistant` 消息时，预填充内容会直接追加到该消息（无分隔符，保持续写语义）。
 
 ### 🛡️ 自定义加密 UUID
 

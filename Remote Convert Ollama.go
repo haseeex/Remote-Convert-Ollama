@@ -71,7 +71,7 @@ type ModelDetailedSetting struct {
 	GifNormalize *bool `json:"GifNormalize,omitempty"`
 }
 
-// PromptReplaceRule 定义请求提示词替换规则
+// PromptReplaceRule 定义客户端请求提示词原文替换规则
 type PromptReplaceRule struct {
 	Enable  bool   `json:"enable"`
 	Mode    string `json:"mode,omitempty"`  // 替换模式枚举：normal=普通替换（默认）/ whole=匹配整段替换 / force=强制替换
@@ -79,6 +79,151 @@ type PromptReplaceRule struct {
 	Role    string `json:"role,omitempty"`  // 按角色定位（如 "system"）
 	Prompt  string `json:"prompt"`
 	Replace string `json:"replace"`
+}
+
+// ChatPresetEntry 聊天预设条目（类似 SillyTavern 提示词管理器中的一条 prompt）
+type ChatPresetEntry struct {
+	Enable   bool   `json:"Enable"`          // 是否启用该条目
+	Name     string `json:"Name,omitempty"`  // 条目名称（仅用于页面显示与日志）
+	Role     string `json:"Role"`            // 角色：system / user / assistant（prefill 固定 assistant）
+	Content  string `json:"Content"`         // 内容，支持占位符 {{model}} {{date}} {{time}} {{datetime}} {{last_user}}
+	Position string `json:"Position"`        // 位置：start=最前 / before_history=聊天历史之前 / after_history=聊天历史之后 / depth=聊天内深度 / prefill=预填充
+	Depth    int    `json:"Depth,omitempty"` // 聊天内深度（Position=depth 时生效：0=最后一条之后，1=最后一条之前，依次类推）
+	Merge    bool   `json:"Merge,omitempty"` // true=合并到相邻同角色消息（prefill 合并到末尾 assistant 消息），false=新建消息
+}
+
+// ChatPreset 聊天预设（类似 SillyTavern 的 Chat Completion 预设）
+type ChatPreset struct {
+	Name    string            `json:"Name"`    // 预设名（唯一）
+	Entries []ChatPresetEntry `json:"Entries"` // 条目列表（按顺序执行/插入）
+}
+
+// ChatPresetConfig 聊天预设配置：总开关 + 激活预设 + 预设库
+type ChatPresetConfig struct {
+	Enable  bool         `json:"Enable"`            // 总开关
+	Active  string       `json:"Active,omitempty"`  // 当前激活的预设名（空=使用第一个预设）
+	Presets []ChatPreset `json:"Presets,omitempty"` // 预设列表
+}
+
+// 聊天预设条目位置枚举
+const (
+	cpPosStart         = "start"          // messages 最前
+	cpPosBeforeHistory = "before_history" // 领先 system 消息之后、聊天历史之前
+	cpPosAfterHistory  = "after_history"  // 聊天历史之后（messages 末尾）
+	cpPosAfterSystem   = "after_system"   // 兼容旧值：before_history
+	cpPosBottom        = "bottom"         // 兼容旧值：after_history
+	cpPosDepth         = "depth"          // 聊天内深度（从末尾往前数 Depth 条）
+	cpPosPrefill       = "prefill"        // 预填充：末尾 assistant 消息（模型接着续写；工具调用轮次自动跳过）
+)
+
+const (
+	cpMaxPresets          = 50
+	cpMaxEntriesPerPreset = 200
+)
+
+// normalizeChatPresetRole 规范化条目角色，未知值回退为 system
+func normalizeChatPresetRole(role string) string {
+	switch strings.ToLower(strings.TrimSpace(role)) {
+	case "system":
+		return "system"
+	case "user":
+		return "user"
+	case "assistant":
+		return "assistant"
+	}
+	return "system"
+}
+
+// normalizeChatPresetPos 规范化条目位置，并兼容旧版位置名称
+func normalizeChatPresetPos(pos string) string {
+	switch strings.ToLower(strings.TrimSpace(pos)) {
+	case cpPosStart:
+		return cpPosStart
+	case cpPosBeforeHistory, cpPosAfterSystem:
+		return cpPosBeforeHistory
+	case cpPosAfterHistory, cpPosBottom:
+		return cpPosAfterHistory
+	case cpPosDepth:
+		return cpPosDepth
+	case cpPosPrefill:
+		return cpPosPrefill
+	}
+	return cpPosAfterHistory
+}
+
+// normalizeChatPreset 规范化聊天预设配置：清理名称、重名去重、枚举回退、数量上限
+func normalizeChatPreset(cp ChatPresetConfig) ChatPresetConfig {
+	out := ChatPresetConfig{Enable: cp.Enable}
+	seen := map[string]bool{}
+	for _, p := range cp.Presets {
+		if len(out.Presets) >= cpMaxPresets {
+			break
+		}
+		name := strings.TrimSpace(p.Name)
+		if name == "" {
+			continue
+		}
+		if seen[name] {
+			base := name
+			for i := 2; ; i++ {
+				cand := fmt.Sprintf("%s (%d)", base, i)
+				if !seen[cand] {
+					name = cand
+					break
+				}
+			}
+		}
+		seen[name] = true
+		np := ChatPreset{Name: name, Entries: []ChatPresetEntry{}}
+		for _, e := range p.Entries {
+			if len(np.Entries) >= cpMaxEntriesPerPreset {
+				break
+			}
+			e.Name = strings.TrimSpace(e.Name)
+			e.Role = normalizeChatPresetRole(e.Role)
+			e.Position = normalizeChatPresetPos(e.Position)
+			if e.Position == cpPosPrefill {
+				e.Role = "assistant"
+			}
+			if e.Depth < 0 {
+				e.Depth = 0
+			}
+			np.Entries = append(np.Entries, e)
+		}
+		out.Presets = append(out.Presets, np)
+	}
+	active := strings.TrimSpace(cp.Active)
+	found := false
+	for _, p := range out.Presets {
+		if p.Name == active {
+			found = true
+			break
+		}
+	}
+	if !found {
+		active = ""
+		if len(out.Presets) > 0 {
+			active = out.Presets[0].Name
+		}
+	}
+	out.Active = active
+	return out
+}
+
+// activeChatPreset 返回当前生效的聊天预设；总开关关闭或预设库为空时返回 nil
+func activeChatPreset() *ChatPreset {
+	if !cfg.ChatPreset.Enable || len(cfg.ChatPreset.Presets) == 0 {
+		return nil
+	}
+	active := strings.TrimSpace(cfg.ChatPreset.Active)
+	if active != "" {
+		for i := range cfg.ChatPreset.Presets {
+			if cfg.ChatPreset.Presets[i].Name == active {
+				return &cfg.ChatPreset.Presets[i]
+			}
+		}
+	}
+	return &cfg.ChatPreset.Presets[0]
 }
 
 // ModelContextPrompt 配置：在请求中自动注入当前模型信息（模型ID/上下文长度/最大输出），
@@ -449,6 +594,9 @@ type Config struct {
 	ModelAlias            map[string]string               `json:"ModelAlias"`
 	ModelDetailedSettings map[string]ModelDetailedSetting `json:"ModelDetailedSettings"`
 	RequestPromptReplace  map[string]PromptReplaceRule    `json:"RequestPromptReplace,omitempty"`
+	// ChatPreset 聊天预设（类似 SillyTavern 提示词管理器）：按激活预设向客户端请求 messages
+	// 注入 system/user/assistant 条目，支持位置/深度插入与 assistant 预填充（prefill）
+	ChatPreset ChatPresetConfig `json:"ChatPreset,omitempty"`
 	// VisionProxyPrompt 全局默认视觉代理提示词：模型未自定义 VisionProxyPrompt 时使用（留空=内置默认提示词）
 	VisionProxyPrompt string `json:"VisionProxyPrompt,omitempty"`
 	// VisionImageQuality 全局图片质量配置：视觉识别时图片的压缩策略。
@@ -3848,7 +3996,8 @@ func getDefaultConfig() Config {
 		ProxyAPIKeyEnabled:      false,                                          // 默认不启用入站鉴权（透明转发）
 		ModelAlias:              map[string]string{},                            // 模型别名：key=上游模型ID, value=显示名称
 		ModelDetailedSettings:   map[string]ModelDetailedSetting{},              // 模型详细设置：key=上游模型ID, value={ContextLength, MaxOutputTokens, Capabilities}
-		RequestPromptReplace:    map[string]PromptReplaceRule{},                 // 请求提示词替换规则
+		RequestPromptReplace:    map[string]PromptReplaceRule{},                 // 客户端请求提示词原文替换规则
+		ChatPreset:              ChatPresetConfig{},                             // 聊天预设（默认关闭、无预设）
 		VisionProxyPrompt:       defaultVisionProxyPrompt,                       // 全局默认视觉代理提示词
 		VisionImageQuality:      &VisionQuality{Quality: visionQualityBalanced}, // 全局图片质量配置（默认平衡）
 		VisionProxyMemCacheSize: 200,                                            // 视觉代理图片内存缓存大小（默认 200，0=禁用）
@@ -3941,13 +4090,23 @@ func printConfigHelp() {
 	fmt.Println("                     请求体里的 GIF 动图将被转换为 PNG 首帧再转发(仅保留首帧)")
 	fmt.Println("                     部分上游/中转网关不接受 GIF(返回 400 invalid image input),开启可规避")
 	fmt.Println("                     视觉代理路径不受此开关影响(它始终转换);模型级可用 ModelDetailedSettings 的 GifNormalize 覆盖(true/false,缺省跟随全局)")
-	fmt.Println(" ▼ RequestPromptReplace: 请求提示词替换规则,自动替换请求中的指定文本")
-	fmt.Println("                     格式: {规则名称: {enable, role, index, prompt, replace}}")
+	fmt.Println(" ▼ RequestPromptReplace: 客户端请求提示词原文替换规则,自动替换客户端请求中的指定文本")
+	fmt.Println("                     格式: {规则名称: {enable, mode, role, index, prompt, replace}}")
 	fmt.Println("                     优先级:")
 	fmt.Println("                       role+index → 先按 role 过滤,再取第 N 条替换")
 	fmt.Println("                       role 单独  → 替换所有匹配 role 的消息")
 	fmt.Println("                       index 单独 → 按索引取第 N 条替换")
 	fmt.Println("                     示例: {\"替换系统提示词\": {\"enable\": true, \"role\": \"system\", \"index\": 0, \"prompt\": \"你是一个AI\", \"replace\": \"你是助手\"}}")
+	fmt.Println(" ▼ ChatPreset      : 聊天预设(类似 SillyTavern 提示词管理器),向客户端请求注入消息/预填充")
+	fmt.Println("                     格式: {Enable: 总开关, Active: 激活预设名, Presets: [{Name, Entries: [{Enable, Name, Role, Content, Position, Depth, Merge}]}]}")
+	fmt.Println("                     Role: system / user / assistant (Position=prefill 时固定 assistant)")
+	fmt.Println("                     Position: start=最前 · before_history=系统提示之后/聊天历史之前 · after_history=聊天历史之后 · depth=聊天内深度(从末尾往前数) · prefill=预填充")
+	fmt.Println("                     兼容旧值: after_system 等同 before_history · bottom 等同 after_history")
+	fmt.Println("                     Depth: Position=depth 时的深度,0=最后一条之后,1=最后一条之前,依次类推")
+	fmt.Println("                     Merge: true=合并到相邻同角色消息(prefill 合并到末尾 assistant),false=新建一条消息")
+	fmt.Println("                     Content 占位符: {{model}} 模型ID · {{date}} 日期 · {{time}} 时间 · {{datetime}} 日期时间 · {{last_user}} 最后一条 user 消息文本")
+	fmt.Println("                     示例: 预填充条目 {Role: assistant, Position: prefill, Content: \"好的，以下是续写：\"}")
+	fmt.Println("                     工具调用兼容: 请求带 tools/functions 或处于工具轮次(末尾 tool/tool_calls)时自动跳过 prefill,其余条目正常注入")
 	fmt.Println(" ▼ ModelContextPrompt : 模型上下文信息注入,在提示词中附加当前模型信息,帮助模型自我认知")
 	fmt.Println("                     格式: {Enable: 开关, Position: 插入位置(prepend=插入到首条system之前/无system则新建, append=追加到末尾), Template: 模板}")
 	fmt.Println("                     模板占位符: {model} 模型ID · {context_length} 上下文长度 · {max_output_tokens} 最大输出 · {capabilities} 能力列表 · {vision} 视觉能力说明(原生/代理/不支持)")
@@ -4183,6 +4342,12 @@ func loadConfig() {
 	if _, ok := rawMap["RequestPromptReplace"]; !ok {
 		stored.RequestPromptReplace = defaultCfg.RequestPromptReplace
 		needSave = true
+	}
+	if _, ok := rawMap["ChatPreset"]; !ok {
+		stored.ChatPreset = defaultCfg.ChatPreset
+		needSave = true
+	} else {
+		stored.ChatPreset = normalizeChatPreset(stored.ChatPreset)
 	}
 	if _, ok := rawMap["VisionProxyPrompt"]; !ok {
 		stored.VisionProxyPrompt = defaultCfg.VisionProxyPrompt
@@ -4803,7 +4968,8 @@ const (
 	rtProtVisionProxy   = "vision-proxy"    // 视觉代理识别
 	rtProtGifNormalize  = "gif-normalize"   // 主模型 GIF 转换（GIF→PNG 首帧）
 	rtProtCtxInject     = "ctx-inject"      // 模型上下文注入
-	rtProtPromptReplace = "prompt-replace"  // 提示词替换
+	rtProtPromptReplace = "prompt-replace"  // 客户端请求提示词原文替换
+	rtProtChatPreset    = "chat-preset"     // 聊天预设（插入/预填充）
 	rtProtModelAlias    = "model-alias"     // 模型名还原
 )
 
@@ -5739,6 +5905,12 @@ func apiSaveConfig(w http.ResponseWriter, r *http.Request) {
 	var rawCfg map[string]interface{}
 	_ = json.Unmarshal(body, &rawCfg)
 	migrateRequestPromptReplace(&newCfg, rawCfg)
+	// 旧页面（未携带 ChatPreset 字段）保存时保持当前运行值，避免预设配置被静默清空
+	if _, hasChatPreset := rawCfg["ChatPreset"]; !hasChatPreset {
+		newCfg.ChatPreset = cfg.ChatPreset
+	}
+	// 规范化聊天预设（角色/位置枚举回退、重名去重、数量上限）
+	newCfg.ChatPreset = normalizeChatPreset(newCfg.ChatPreset)
 
 	// 思考标签消毒：旧版配置页未携带 ThinkTag 字段时保持当前运行值（防误关防护）
 	// 请求侧/响应侧/角色同理：缺失即沿用当前运行值，避免老页面保存后子开关被静默清零
@@ -5992,6 +6164,7 @@ func applyConfigToRuntime(newCfg Config) {
 	cfg.ModelAlias = newCfg.ModelAlias
 	cfg.ModelDetailedSettings = newCfg.ModelDetailedSettings
 	cfg.RequestPromptReplace = newCfg.RequestPromptReplace
+	cfg.ChatPreset = normalizeChatPreset(newCfg.ChatPreset)
 	cfg.VisionProxyPrompt = newCfg.VisionProxyPrompt
 	// 图片质量配置（指针类型，规范化后赋值）
 	vq := normalizeVisionQuality(ptrOrZero(newCfg.VisionImageQuality))
@@ -9977,7 +10150,8 @@ func injectModelContextPrompt(body []byte, model string) ([]byte, bool) {
 	return newBody, true
 }
 
-// applyRequestPromptReplace 对请求体中的 messages 进行提示词替换
+// applyRequestPromptReplace 客户端请求提示词原文替换：
+// 对请求体中的 messages 原文进行查找/替换（不改变消息结构），只替换既有请求内容
 // 根据配置的 RequestPromptReplace 规则，查找并替换指定位置消息中的文本
 // 返回 (处理后的请求体, 是否发生了替换)
 func applyRequestPromptReplace(body []byte) ([]byte, bool) {
@@ -10028,7 +10202,7 @@ func applyRequestPromptReplace(body []byte) ([]byte, bool) {
 						if content, ok := msg["content"].(string); ok && (rule.Mode == replaceModeForce || strings.Contains(content, rule.Prompt)) {
 							msg["content"] = replaceRuleContent(content, rule)
 							modified = true
-							fmt.Printf("🔧 提示词替换 [%s]: messages[%d] (role=%q, index=%d)%s\n", ruleName, i, rule.Role, *rule.Index, ruleLogDesc(rule))
+							fmt.Printf("🔧 客户端请求提示词原文替换 [%s]: messages[%d] (role=%q, index=%d)%s\n", ruleName, i, rule.Role, *rule.Index, ruleLogDesc(rule))
 						}
 						break
 					}
@@ -10042,7 +10216,7 @@ func applyRequestPromptReplace(body []byte) ([]byte, bool) {
 							if content, ok := msg["content"].(string); ok && (rule.Mode == replaceModeForce || strings.Contains(content, rule.Prompt)) {
 								msg["content"] = replaceRuleContent(content, rule)
 								modified = true
-								fmt.Printf("🔧 提示词替换 [%s]: messages[%d] role=%q%s\n", ruleName, i, rule.Role, ruleLogDesc(rule))
+								fmt.Printf("🔧 客户端请求提示词原文替换 [%s]: messages[%d] role=%q%s\n", ruleName, i, rule.Role, ruleLogDesc(rule))
 							}
 						}
 					}
@@ -10054,7 +10228,7 @@ func applyRequestPromptReplace(body []byte) ([]byte, bool) {
 					if content, ok := msg["content"].(string); ok && (rule.Mode == replaceModeForce || strings.Contains(content, rule.Prompt)) {
 						msg["content"] = replaceRuleContent(content, rule)
 						modified = true
-						fmt.Printf("🔧 提示词替换 [%s]: messages[%d]%s\n", ruleName, idx, ruleLogDesc(rule))
+						fmt.Printf("🔧 客户端请求提示词原文替换 [%s]: messages[%d]%s\n", ruleName, idx, ruleLogDesc(rule))
 					}
 				}
 			}
@@ -10070,7 +10244,7 @@ func applyRequestPromptReplace(body []byte) ([]byte, bool) {
 			if rule.Role == "" && rule.Index != nil && *rule.Index == 0 && (rule.Mode == replaceModeForce || strings.Contains(prompt, rule.Prompt)) {
 				req["prompt"] = replaceRuleContent(prompt, rule)
 				modified = true
-				fmt.Printf("🔧 提示词替换 [%s]: prompt 字段%s\n", ruleName, ruleLogDesc(rule))
+				fmt.Printf("🔧 客户端请求提示词原文替换 [%s]: prompt 字段%s\n", ruleName, ruleLogDesc(rule))
 			}
 		}
 	}
@@ -10078,7 +10252,7 @@ func applyRequestPromptReplace(body []byte) ([]byte, bool) {
 	if modified {
 		newBody, err := json.Marshal(req)
 		if err == nil {
-			fmt.Println("✅ 提示词替换完成，请求体已更新")
+			fmt.Println("✅ 客户端请求提示词原文替换完成，请求体已更新")
 			return newBody, true
 		}
 	}
@@ -10106,6 +10280,419 @@ func ruleLogDesc(rule PromptReplaceRule) string {
 		return " 匹配到后整段替换 → \"" + rule.Replace + "\""
 	}
 	return " 中 \"" + rule.Prompt + "\" → \"" + rule.Replace + "\""
+}
+
+// ================= 聊天预设（ChatPreset）=================
+// 类似 SillyTavern 的 Chat Completion 预设：按当前激活预设向客户端请求注入条目。
+// 支持：角色（system/user/assistant）、位置（最前/系统消息之后/末尾/聊天内深度/预填充）、
+// 合并到相邻同角色消息、占位符宏；兼容 OpenAI/Ollama messages、Anthropic 顶层 system、Ollama 单 prompt。
+
+// chatPresetRenderedEntry 已渲染占位符的预设条目
+type chatPresetRenderedEntry struct {
+	entry   ChatPresetEntry
+	content string
+}
+
+// chatPresetRoleOf 读取消息对象的 role 字段
+func chatPresetRoleOf(msg interface{}) string {
+	if m, ok := msg.(map[string]interface{}); ok {
+		role, _ := m["role"].(string)
+		return role
+	}
+	return ""
+}
+
+// chatPresetHasContentBlock 判断消息 content 数组中是否包含指定类型的块（兼容 Anthropic tool_use/tool_result）
+func chatPresetHasContentBlock(msg map[string]interface{}, blockType string) bool {
+	blocks, ok := msg["content"].([]interface{})
+	if !ok {
+		return false
+	}
+	for _, b := range blocks {
+		if bm, ok := b.(map[string]interface{}); ok {
+			if bt, _ := bm["type"].(string); bt == blockType {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// chatPresetRequestHasTools 判断请求是否携带工具定义（OpenAI/Anthropic/Ollama 的 tools 或旧式 functions）
+func chatPresetRequestHasTools(req map[string]interface{}) bool {
+	for _, key := range []string{"tools", "functions"} {
+		if arr, ok := req[key].([]interface{}); ok && len(arr) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// chatPresetInToolTurn 判断当前请求是否处于工具调用轮次：
+// 携带 tools/functions 定义，或末尾消息是工具结果 / 带 tool_calls。
+// 此时禁用 assistant 预填充：预填充占据末尾 assistant 位置，模型续写 tool_calls 时
+// 容易拼出畸形指令（如多余的 </invoke>），客户端解析失败后会直接停止。
+func chatPresetInToolTurn(req map[string]interface{}, messages []interface{}) bool {
+	if chatPresetRequestHasTools(req) {
+		return true
+	}
+	if len(messages) == 0 {
+		return false
+	}
+	last, ok := messages[len(messages)-1].(map[string]interface{})
+	if !ok {
+		return false
+	}
+	if role, _ := last["role"].(string); role == "tool" || role == "function" {
+		return true
+	}
+	if tc, ok := last["tool_calls"].([]interface{}); ok && len(tc) > 0 {
+		return true
+	}
+	if _, ok := last["function_call"]; ok {
+		return true
+	}
+	return chatPresetHasContentBlock(last, "tool_use") || chatPresetHasContentBlock(last, "tool_result")
+}
+
+// chatPresetSafeInsertIdx 避免在 tool_calls/tool_use 与其后的工具结果之间插入消息，
+// 否则会破坏工具调用闭环（工具结果必须紧跟对应的工具调用消息）。
+// 目标位置落在配对中间时，顺延到整组工具结果之后。
+func chatPresetSafeInsertIdx(messages []interface{}, idx int) int {
+	if idx <= 0 || idx >= len(messages) {
+		return idx
+	}
+	prev, ok := messages[idx-1].(map[string]interface{})
+	if !ok {
+		return idx
+	}
+	prevHasCalls := false
+	if _, hasTC := prev["tool_calls"]; hasTC {
+		prevHasCalls = true
+	} else if role, _ := prev["role"].(string); role == "assistant" && chatPresetHasContentBlock(prev, "tool_use") {
+		prevHasCalls = true
+	}
+	if !prevHasCalls {
+		return idx
+	}
+	for idx < len(messages) {
+		next, ok := messages[idx].(map[string]interface{})
+		if !ok {
+			break
+		}
+		nextRole, _ := next["role"].(string)
+		if nextRole != "tool" && nextRole != "function" && !chatPresetHasContentBlock(next, "tool_result") {
+			break
+		}
+		idx++
+	}
+	return idx
+}
+
+// extractLastUserText 提取最后一条 user 消息的文本内容（string 或多模态 text 块）
+func extractLastUserText(messages []interface{}) string {
+	for i := len(messages) - 1; i >= 0; i-- {
+		msg, ok := messages[i].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if role, _ := msg["role"].(string); role != "user" {
+			continue
+		}
+		switch c := msg["content"].(type) {
+		case string:
+			return c
+		case []interface{}:
+			var parts []string
+			for _, block := range c {
+				bm, ok := block.(map[string]interface{})
+				if !ok {
+					continue
+				}
+				if bt, _ := bm["type"].(string); bt == "text" || bt == "" {
+					if txt, _ := bm["text"].(string); txt != "" {
+						parts = append(parts, txt)
+					}
+				}
+			}
+			return strings.Join(parts, "\n")
+		}
+	}
+	return ""
+}
+
+// renderChatPresetMacros 渲染聊天预设内容中的占位符
+func renderChatPresetMacros(text, model, lastUser string) string {
+	now := time.Now()
+	return strings.NewReplacer(
+		"{{model}}", model,
+		"{{date}}", now.Format("2006-01-02"),
+		"{{time}}", now.Format("15:04:05"),
+		"{{datetime}}", now.Format("2006-01-02 15:04:05"),
+		"{{last_user}}", lastUser,
+	).Replace(text)
+}
+
+// appendMessageContent 将文本追加到消息 content 末尾（兼容 string 与多模态块数组）。
+// sep 仅在 content 为 string 时使用：预填充用 ""（直接续写），普通合并用 "\n\n" 分隔。
+func appendMessageContent(msg map[string]interface{}, text, sep string) {
+	switch c := msg["content"].(type) {
+	case string:
+		msg["content"] = c + sep + text
+	case []interface{}:
+		msg["content"] = append(c, map[string]interface{}{"type": "text", "text": text})
+	default:
+		msg["content"] = text
+	}
+}
+
+// mergeOrAppendMessage 插入或合并一条消息：
+// merge=true 且末尾已有同角色消息时，把内容追加到该消息；否则新建消息追加到末尾
+func mergeOrAppendMessage(messages []interface{}, role, content, sep string, merge bool) []interface{} {
+	if merge && len(messages) > 0 {
+		if last, ok := messages[len(messages)-1].(map[string]interface{}); ok {
+			if lr, _ := last["role"].(string); lr == role {
+				appendMessageContent(last, content, sep)
+				return messages
+			}
+		}
+	}
+	return append(messages, map[string]interface{}{"role": role, "content": content})
+}
+
+// anthropicMergeSystem 将内容合并进 Anthropic 顶层 system 字段（string 或块数组）
+func anthropicMergeSystem(req map[string]interface{}, content string, prepend bool) {
+	cur, exists := req["system"]
+	if !exists || cur == nil {
+		req["system"] = content
+		return
+	}
+	switch s := cur.(type) {
+	case string:
+		if s == "" {
+			req["system"] = content
+		} else if prepend {
+			req["system"] = content + "\n\n" + s
+		} else {
+			req["system"] = s + "\n\n" + content
+		}
+	case []interface{}:
+		block := map[string]interface{}{"type": "text", "text": content}
+		if prepend {
+			req["system"] = append([]interface{}{block}, s...)
+		} else {
+			req["system"] = append(s, block)
+		}
+	default:
+		req["system"] = content
+	}
+}
+
+// chatPresetEntryLogName 条目日志显示名
+func chatPresetEntryLogName(e ChatPresetEntry) string {
+	if e.Name != "" {
+		return e.Name
+	}
+	return "(未命名)"
+}
+
+// chatPresetDepthDesc 深度日志后缀
+func chatPresetDepthDesc(e ChatPresetEntry) string {
+	if e.Position == cpPosDepth {
+		return fmt.Sprintf(" depth=%d", e.Depth)
+	}
+	return ""
+}
+
+// chatPresetMergeDesc 合并日志后缀
+func chatPresetMergeDesc(e ChatPresetEntry) string {
+	if e.Merge {
+		return " (合并)"
+	}
+	return ""
+}
+
+// applyChatPreset 应用当前激活的聊天预设，对请求体进行消息注入/预填充。
+// path 用于识别 Anthropic 协议（/v1/messages*：system 在顶层 system 字段，messages 不能含 system 角色）。
+// 工具调用轮次（带 tools/functions 或末尾为工具结果/tool_calls）自动跳过 assistant 预填充，
+// 避免预填充干扰模型输出结构化 tool_calls，其余条目（system 等）仍正常注入。
+// 返回 (处理后的请求体, 是否发生了修改)
+func applyChatPreset(body []byte, path string) ([]byte, bool) {
+	preset := activeChatPreset()
+	if preset == nil || len(body) == 0 {
+		return body, false
+	}
+
+	var req map[string]interface{}
+	if err := json.Unmarshal(body, &req); err != nil {
+		return body, false
+	}
+
+	model, _ := req["model"].(string)
+	isAnthropic := strings.HasPrefix(path, "/v1/messages")
+	rawMessages, hasMessages := req["messages"].([]interface{})
+
+	// Ollama 单条 prompt 格式（/api/generate）：无 messages 时按前后拼接
+	if !hasMessages {
+		prompt, hasPrompt := req["prompt"].(string)
+		if !hasPrompt {
+			return body, false
+		}
+		toolTurn := chatPresetInToolTurn(req, nil)
+		var preParts, postParts []string
+		for _, e := range preset.Entries {
+			if !e.Enable || strings.TrimSpace(e.Content) == "" {
+				continue
+			}
+			role := normalizeChatPresetRole(e.Role)
+			pos := normalizeChatPresetPos(e.Position)
+			if toolTurn && pos == cpPosPrefill {
+				fmt.Printf("🎭 聊天预设 [%s]: 检测到工具调用请求，跳过预填充[%s]\n", preset.Name, chatPresetEntryLogName(e))
+				continue
+			}
+			content := renderChatPresetMacros(e.Content, model, "")
+			if pos == cpPosBeforeHistory || (role == "system" && pos == cpPosStart) {
+				preParts = append(preParts, content)
+			} else {
+				postParts = append(postParts, content)
+			}
+		}
+		if len(preParts) == 0 && len(postParts) == 0 {
+			return body, false
+		}
+		var b strings.Builder
+		for _, p := range preParts {
+			b.WriteString(p)
+			b.WriteString("\n\n")
+		}
+		b.WriteString(prompt)
+		for _, p := range postParts {
+			b.WriteString("\n\n")
+			b.WriteString(p)
+		}
+		req["prompt"] = b.String()
+		newBody, err := json.Marshal(req)
+		if err != nil {
+			return body, false
+		}
+		fmt.Printf("🎭 聊天预设 [%s]: prompt 字段已更新\n", preset.Name)
+		return newBody, true
+	}
+
+	lastUser := extractLastUserText(rawMessages)
+	toolTurn := chatPresetInToolTurn(req, rawMessages)
+
+	// 渲染所有启用条目（空内容条目跳过）
+	var rendered []chatPresetRenderedEntry
+	for _, e := range preset.Entries {
+		if !e.Enable || strings.TrimSpace(e.Content) == "" {
+			continue
+		}
+		e.Role = normalizeChatPresetRole(e.Role)
+		e.Position = normalizeChatPresetPos(e.Position)
+		if e.Position == cpPosPrefill {
+			if toolTurn {
+				fmt.Printf("🎭 聊天预设 [%s]: 检测到工具调用请求，跳过预填充[%s]\n", preset.Name, chatPresetEntryLogName(e))
+				continue
+			}
+			e.Role = "assistant"
+		}
+		rendered = append(rendered, chatPresetRenderedEntry{entry: e, content: renderChatPresetMacros(e.Content, model, lastUser)})
+	}
+	if len(rendered) == 0 {
+		return body, false
+	}
+
+	modified := false
+
+	// Anthropic 协议：system 角色条目合并进顶层 system 字段（messages 不允许 system 角色）
+	if isAnthropic {
+		var kept []chatPresetRenderedEntry
+		for _, re := range rendered {
+			if re.entry.Role != "system" {
+				kept = append(kept, re)
+				continue
+			}
+			prepend := re.entry.Position == cpPosStart
+			anthropicMergeSystem(req, re.content, prepend)
+			modified = true
+			fmt.Printf("🎭 聊天预设 [%s]: 条目[%s] → Anthropic 顶层 system (%s)\n", preset.Name, chatPresetEntryLogName(re.entry), re.entry.Position)
+		}
+		rendered = kept
+	}
+
+	// 基于客户端原始消息数量计算插入索引（与 SillyTavern depth 语义一致：从末尾往前数）
+	n := len(rawMessages)
+	afterSystemIdx := n
+	for i, rawMsg := range rawMessages {
+		if chatPresetRoleOf(rawMsg) != "system" {
+			afterSystemIdx = i
+			break
+		}
+	}
+
+	inserts := make([][]chatPresetRenderedEntry, n+1)
+	var prefills []chatPresetRenderedEntry
+	for _, re := range rendered {
+		e := re.entry
+		var idx int
+		switch e.Position {
+		case cpPosStart:
+			idx = 0
+		case cpPosBeforeHistory:
+			idx = afterSystemIdx
+		case cpPosAfterHistory:
+			idx = n
+		case cpPosDepth:
+			idx = n - e.Depth
+			if idx < 0 {
+				idx = 0
+			}
+			if idx > n {
+				idx = n
+			}
+			idx = chatPresetSafeInsertIdx(rawMessages, idx)
+		case cpPosPrefill:
+			prefills = append(prefills, re)
+			continue
+		default: // should not occur after normalization
+			idx = n
+		}
+		inserts[idx] = append(inserts[idx], re)
+	}
+
+	// 重建消息数组：按索引从小到大插入，同索引按条目配置顺序
+	newMessages := make([]interface{}, 0, n+len(rendered))
+	for i := 0; i <= n; i++ {
+		for _, re := range inserts[i] {
+			e := re.entry
+			newMessages = mergeOrAppendMessage(newMessages, e.Role, re.content, "\n\n", e.Merge)
+			modified = true
+			fmt.Printf("🎭 聊天预设 [%s]: 条目[%s] → position=%s role=%s%s%s\n", preset.Name, chatPresetEntryLogName(e), e.Position, e.Role, chatPresetDepthDesc(e), chatPresetMergeDesc(e))
+		}
+		if i < n {
+			newMessages = append(newMessages, rawMessages[i])
+		}
+	}
+
+	// 预填充：始终位于最末尾（模型从预填充 assistant 内容继续生成）
+	for _, re := range prefills {
+		e := re.entry
+		newMessages = mergeOrAppendMessage(newMessages, "assistant", re.content, "", e.Merge)
+		modified = true
+		fmt.Printf("🎭 聊天预设 [%s]: 预填充[%s] → 末尾 assistant%s\n", preset.Name, chatPresetEntryLogName(e), chatPresetMergeDesc(e))
+	}
+
+	if !modified {
+		return body, false
+	}
+	req["messages"] = newMessages
+	newBody, err := json.Marshal(req)
+	if err != nil {
+		return body, false
+	}
+	fmt.Printf("✅ 聊天预设 [%s] 已应用，请求体已更新\n", preset.Name)
+	return newBody, true
 }
 
 func logAllRequests(w http.ResponseWriter, r *http.Request) {
@@ -10233,7 +10820,7 @@ func logAllRequests(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 应用请求提示词替换（先执行，避免后加的模型信息被替换规则的 force/whole 整段覆盖）
+	// 客户端请求提示词原文替换（先执行，避免后加的模型信息被替换规则的 force/whole 整段覆盖）
 	if newBody, changed := applyRequestPromptReplace(body); changed {
 		body = newBody
 		if rec != nil {
@@ -10270,6 +10857,16 @@ func logAllRequests(w http.ResponseWriter, r *http.Request) {
 			if rec != nil {
 				rec.addProtection(rtProtAssistantLoop)
 			}
+		}
+	}
+
+	// 聊天预设：类似 SillyTavern 的聊天预设，按当前激活预设向客户端请求注入消息（含 assistant 预填充）。
+	// 放在上下文注入/复读警告之后、视觉代理之前执行：保证预填充位于 messages 末尾（最后一条 assistant）。
+	// 带 tools / 工具轮次时 applyChatPreset 会自动跳过预填充，只保留其它注入，避免破坏工具调用输出。
+	if newBody, changed := applyChatPreset(body, r.URL.Path); changed {
+		body = newBody
+		if rec != nil {
+			rec.addProtection(rtProtChatPreset)
 		}
 	}
 
