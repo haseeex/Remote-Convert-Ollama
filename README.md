@@ -1067,6 +1067,7 @@ Remote Convert Ollama/
 ├── 构建(加密和压缩).bat       # Windows 混淆编译+压缩脚本
 ├── README.md                  # 本文件
 ├── LICENSE                    # Apache 2.0 许可证
+├── NOTICE                     # 版权与二次分发署名声明
 └── 备份/                      # 配置文件备份目录
 ```
 
@@ -1227,7 +1228,11 @@ Remote Convert Ollama/
 
 ## 📜 许可证
 
-本项目基于 [Apache License 2.0](LICENSE) 开源。
+本项目基于 [Apache License 2.0](LICENSE) 开源，详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
+
+- 作者：vancat · <https://github.com/haseeex>
+- 二次分发（包括修改后分发、源码 / 二进制分发）必须保留 `LICENSE` 与 `NOTICE` 文件，不得移除 `NOTICE` 中的作者与 GitHub 信息
+- 修改过的文件需在文件中注明已修改（Apache-2.0 第 4 条要求）
 
 ---
 
