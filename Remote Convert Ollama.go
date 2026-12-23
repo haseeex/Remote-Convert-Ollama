@@ -10178,9 +10178,17 @@ func applyRequestPromptReplace(body []byte) ([]byte, bool) {
 
 	modified := false
 
+	// 规则按名称排序执行：map 遍历顺序随机，多条规则作用于同一字段时需要稳定顺序
+	ruleNames := make([]string, 0, len(cfg.RequestPromptReplace))
+	for name := range cfg.RequestPromptReplace {
+		ruleNames = append(ruleNames, name)
+	}
+	sort.Strings(ruleNames)
+
 	// 处理 messages 数组（OpenAI / Ollama chat 格式）
 	if rawMessages, ok := req["messages"].([]interface{}); ok {
-		for ruleName, rule := range cfg.RequestPromptReplace {
+		for _, ruleName := range ruleNames {
+			rule := cfg.RequestPromptReplace[ruleName]
 			if !rule.Enable || (rule.Mode != replaceModeForce && rule.Prompt == "") {
 				continue
 			}
@@ -10221,14 +10229,27 @@ func applyRequestPromptReplace(body []byte) ([]byte, bool) {
 						}
 					}
 				}
-			} else if rule.Index != nil && *rule.Index >= 0 && *rule.Index < len(rawMessages) {
+			} else if rule.Index != nil {
 				// ③ 只有 index 有值：按 index 取第 N 条消息替换
 				idx := *rule.Index
-				if msg, ok := rawMessages[idx].(map[string]interface{}); ok {
-					if content, ok := msg["content"].(string); ok && (rule.Mode == replaceModeForce || strings.Contains(content, rule.Prompt)) {
-						msg["content"] = replaceRuleContent(content, rule)
-						modified = true
-						fmt.Printf("🔧 客户端请求提示词原文替换 [%s]: messages[%d]%s\n", ruleName, idx, ruleLogDesc(rule))
+				if idx >= 0 && idx < len(rawMessages) {
+					if msg, ok := rawMessages[idx].(map[string]interface{}); ok {
+						if content, ok := msg["content"].(string); ok && (rule.Mode == replaceModeForce || strings.Contains(content, rule.Prompt)) {
+							msg["content"] = replaceRuleContent(content, rule)
+							modified = true
+							fmt.Printf("🔧 客户端请求提示词原文替换 [%s]: messages[%d]%s\n", ruleName, idx, ruleLogDesc(rule))
+						}
+					}
+				}
+			} else {
+				// ④ role 与 index 都留空：任意角色、全部消息逐条应用
+				for i, rawMsg := range rawMessages {
+					if msg, ok := rawMsg.(map[string]interface{}); ok {
+						if content, ok := msg["content"].(string); ok && (rule.Mode == replaceModeForce || strings.Contains(content, rule.Prompt)) {
+							msg["content"] = replaceRuleContent(content, rule)
+							modified = true
+							fmt.Printf("🔧 客户端请求提示词原文替换 [%s]: messages[%d] role=%q (任意角色)%s\n", ruleName, i, chatPresetRoleOf(msg), ruleLogDesc(rule))
+						}
 					}
 				}
 			}
@@ -10236,12 +10257,17 @@ func applyRequestPromptReplace(body []byte) ([]byte, bool) {
 	}
 
 	// 处理 Ollama 单条 prompt 字段
-	if prompt, ok := req["prompt"].(string); ok {
-		for ruleName, rule := range cfg.RequestPromptReplace {
+	if _, ok := req["prompt"].(string); ok {
+		for _, ruleName := range ruleNames {
+			rule := cfg.RequestPromptReplace[ruleName]
 			if !rule.Enable || (rule.Mode != replaceModeForce && rule.Prompt == "") {
 				continue
 			}
-			if rule.Role == "" && rule.Index != nil && *rule.Index == 0 && (rule.Mode == replaceModeForce || strings.Contains(prompt, rule.Prompt)) {
+			prompt, ok := req["prompt"].(string)
+			if !ok {
+				break
+			}
+			if rule.Role == "" && (rule.Index == nil || *rule.Index == 0) && (rule.Mode == replaceModeForce || strings.Contains(prompt, rule.Prompt)) {
 				req["prompt"] = replaceRuleContent(prompt, rule)
 				modified = true
 				fmt.Printf("🔧 客户端请求提示词原文替换 [%s]: prompt 字段%s\n", ruleName, ruleLogDesc(rule))

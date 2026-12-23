@@ -1802,8 +1802,8 @@ function renderRules(){
       '<option value="assistant"' + (r.role === 'assistant' ? ' selected' : '') + '>assistant</option>' +
       '</select></div>' +
       '<div class="row"><label>' + t('lblIndex') + '</label><input type="number" min="0" value="' + esc(r.index) + '" placeholder="' + t('indexPh') + '" oninput="state.rules[' + i + '].index=this.value"></div>' +
-      '<div class="row"><label>' + (r.mode === 'force' ? t('lblPromptForce') : t('lblPrompt')) + '</label><input type="text" value="' + esc(r.prompt) + '" placeholder="' + t('promptPh') + '" oninput="state.rules[' + i + '].prompt=this.value"></div>' +
       '</div>' +
+      '<div class="row"><label>' + (r.mode === 'force' ? t('lblPromptForce') : t('lblPrompt')) + '</label><textarea rows="3" placeholder="' + esc(t('promptPh')) + '" oninput="state.rules[' + i + '].prompt=this.value">' + esc(r.prompt) + '</textarea></div>' +
       '<div class="row"><label>' + (r.mode !== 'normal' ? t('lblReplaceWhole') : t('lblReplace')) + '</label><textarea oninput="state.rules[' + i + '].replace=this.value">' + esc(r.replace) + '</textarea></div>';
     box.appendChild(el);
   });
