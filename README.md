@@ -124,6 +124,7 @@
 - **视觉代理模型**：`VisionProxyModel` 为主模型指定视觉代理，图片请求自动识别后合并文本，识别结果本地缓存防重复消耗 token
 - **客户端请求提示词原文替换**：`RequestPromptReplace` 支持自动替换客户端请求消息中的提示词原文，实现 Copilot 自有提示词篡改等高级玩法
 - **聊天预设（ChatPreset）**：类似 SillyTavern 的提示词管理器，按预设向客户端请求注入 system/user/assistant 条目，支持位置/深度插入、占位符宏与 **assistant 预填充（prefill）**，多预设可切换激活，并支持**一键导入酒馆预设 JSON**
+- **世界书（WorldBook）**：类似 SillyTavern 的 World Info / Lorebook，按聊天历史关键词（或常驻）触发条目并注入请求，支持主/次关键词与四种选择逻辑、触发概率、大小写/整词匹配、位置/深度/排序、互斥分组、递归触发与 Token 预算，支持**一键导入酒馆世界书 JSON（含角色卡 character_book）**
 - **模型上下文注入**：`ModelContextPrompt` 在对话时自动把当前模型信息（模型ID/上下文长度/最大输出/能力/视觉说明）注入提示词，让 AI 自我认知，更合理地规划思考与输出长度
 - **末日循环保护**：`DoomLoopProtection` 检测上游内容重复（相邻块/全文尾部/跨请求复读）并熔断，防止客户端陷入重试死循环
 - **连接池设置**：`ConnPool` 可配置上游 HTTP/2 + keep-alive 连接池（空闲连接数/超时/并发上限），保存后立即生效，无需重启
@@ -232,6 +233,29 @@ go build -o "Remote Convert Ollama.exe" "Remote Convert Ollama.go"
             }
         ]
     },
+    "WorldBook": {
+        "Enable": true,
+        "ScanDepth": 4,
+        "MaxTokens": 0,
+        "Recursion": false,
+        "Books": [
+            {
+                "Enable": true,
+                "Name": "默认世界书",
+                "Entries": [
+                    {
+                        "Enable": true,
+                        "Name": "龙族设定",
+                        "Keys": ["龙", "巨龙", "dragon"],
+                        "Content": "龙族生活在北方冰原，以寒晶为食。",
+                        "Role": "system",
+                        "Position": "before_history",
+                        "Order": 10
+                    }
+                ]
+            }
+        ]
+    },
     "VisionProxyPrompt": "请仔细查看这张图片，用简体中文详细描述图片中的全部内容。",
     "ModelContextPrompt": {
         "Enable": true,
@@ -309,6 +333,7 @@ go build -o "Remote Convert Ollama.exe" "Remote Convert Ollama.go"
 | `VisionProxyPrompt`     | 全局默认视觉代理提示词（模型未自定义时使用）                                                                                                          | 内置默认提示词                                                                                                                                                    |
 | `RequestPromptReplace`  | 客户端请求提示词原文替换规则`{规则名: {enable, mode, role, index, prompt, replace}}`                                                                  | `{}`                                                                                                                                                              |
 | `ChatPreset`            | 聊天预设（类似 SillyTavern）`{Enable, Active, Presets: [{Name, Entries: [{Enable, Name, Role, Content, Position, Depth, Merge}]}]}`（支持预填充）     | `{Enable:false, Presets:[]}`                                                                                                                                      |
+| `WorldBook`             | 世界书（类似 SillyTavern World Info）`{Enable, ScanDepth, MaxTokens, Recursion, Books: [{Enable, Name, Entries: [{Enable, Name, Keys, SecondaryKeys, Selective, SelectiveLogic, Constant, Content, Role, Position, Depth, Order, Probability, CaseSensitive, MatchWholeWords, Group, ExcludeRecursion}]}]}` | `{Enable:false, ScanDepth:4, MaxTokens:0, Recursion:false, Books:[]}`                                                                                            |
 | `ModelContextPrompt`    | 模型上下文信息注入`{Enable, Position, Template}`                                                                                                      | `{Enable:false, Position:"prepend", Template:内置默认}`                                                                                                           |
 | `ConnPool`              | 上游连接池设置`{MaxIdleConns, MaxIdleConnsPerHost, MaxConnsPerHost, IdleConnTimeoutSec, TLSHandshakeTimeoutSec, ForceHTTP2}`                          | 内置默认（见下表）                                                                                                                                                |
 | `ProxyLimit`            | 过载保护`{Enable, LimitConcurrency, MaxConcurrent, LimitQueueTimeout, QueueTimeoutSec, LimitRequestBody, MaxRequestBodyMB}`（防高并发 OOM，立即生效） | `{Enable:false, LimitConcurrency:true, MaxConcurrent:32, LimitQueueTimeout:true, QueueTimeoutSec:60, LimitRequestBody:false, MaxRequestBodyMB:32}`                |
@@ -458,6 +483,7 @@ go build -o "Remote Convert Ollama.exe" "Remote Convert Ollama.go"
 | 📐**模型详细设置**     | 可视化增删`ModelDetailedSettings`（上下文长度、最大输出、能力、视觉代理模型与提示词）；顶部「🔄 获取模型列表」可拉取上游模型供下拉选择 |
 | ✂️**客户端请求提示词原文替换** | 可视化增删`RequestPromptReplace` 规则（仅替换原文，不改变消息结构）                                                                     |
 | 🎭**聊天预设**         | 可视化配置`ChatPreset`：下拉框管理预设（新建/复制/删除/重命名，仅编辑当前预设的条目），条目支持角色/位置/深度/合并/占位符与 assistant 预填充；📥 导入酒馆预设 JSON |
+| 📖**世界书**           | 可视化配置`WorldBook`：下拉框管理世界书（新建/复制/删除/重命名/启用），右侧「✅ 已启用 / ⛔ 未启用」两面板一目了然（点击名称切换编辑、一键启用/停用）；条目支持主/次关键词、常驻、选择逻辑、概率、大小写/整词、角色/位置/深度/排序、互斥分组、递归排除；📥 导入酒馆世界书 JSON |
 
 保存后配置**立即写入 `config.json` 并同步到运行内存**（除 `IP`/`PORT` 外均即时生效），支持 `Ctrl+S` 快捷保存。
 
@@ -573,6 +599,12 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
                      Position: start=最前 · before_history=聊天历史之前 · after_history=聊天历史之后 · depth=聊天内深度(从末尾往前数) · prefill=预填充
                      Merge: true=合并到相邻同角色消息(prefill 合并到末尾 assistant),false=新建一条消息
                      Content 占位符: {{model}} {{date}} {{time}} {{datetime}} {{last_user}}
+ ▼ WorldBook       : 世界书(类似 SillyTavern 的 World Info / Lorebook),按聊天历史关键词触发条目并注入
+                     格式: {Enable: 总开关, ScanDepth: 扫描最近N条消息(默认4), MaxTokens: 触发内容token预算(0=不限), Recursion: 递归触发, Books: [{Enable, Name, Entries: [...]}]}
+                     Entry: {Enable, Name, Keys, SecondaryKeys, Selective, SelectiveLogic(0=AND ANY/1=NOT ALL/2=NOT ANY/3=AND ALL), Constant, Content, Role, Position, Depth, Order, Probability, CaseSensitive, MatchWholeWords, Group, ExcludeRecursion}
+                     触发条件: Constant=true 直接触发;否则主关键词任一命中(Selective=true 时再按 SelectiveLogic 判定次要关键词)
+                     位置含义与 ChatPreset 一致(不支持 prefill);多个世界书同时启用时全部生效
+                     配置页支持「导入酒馆世界书」: 兼容 SillyTavern 世界书导出 JSON 与角色卡 character_book
  ▼ ModelContextPrompt : 模型上下文信息注入,在提示词中附加当前模型信息,帮助模型自我认知
                      格式: {Enable, Position(prepend/append), Template}
                      模板占位符: {model} {context_length} {max_output_tokens} {capabilities} {vision}
@@ -814,7 +846,7 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
 - **实时推送**：SSE 长连接推送，新请求立即出现在列表顶部（进行中显示黄色脉冲，完成后自动更新为最终状态）
 - **三段详情**：点击任意条目展开查看
   - 📤 **客户端原始请求体** — 客户端发来的原始内容
-  - 📡 **转发上游请求体** — 经过注入链（客户端请求提示词原文替换/上下文注入/聊天预设/视觉代理/思考标签消毒）处理后的最终形态
+  - 📡 **转发上游请求体** — 经过注入链（客户端请求提示词原文替换/上下文注入/复读警告/世界书/聊天预设/视觉代理/思考标签消毒）处理后的最终形态
   - 📥 **响应体** — 返回给客户端的内容（流式为 SSE 原文，JSON 自动美化）
 - **Token 用量**：自动从响应中提取输入/输出/缓存命中 token 数，并标注用量来源（`Token[上游]`=上游返回的真实值 / `Token[估算]`=上游未返回 usage 时的本地估算，与终端日志一致），缓存命中显示占输入百分比（如 `缓存 44570 (97.48%)`）；兼容四种规范字段——Ollama（`prompt_eval_cached_count`）/ OpenAI（`prompt_tokens_details.cached_tokens`）/ DeepSeek 官方 API（`prompt_cache_hit_tokens`）/ Anthropic（`cache_read_input_tokens`）
 - **耗时显示**：≥1 秒显示秒（如 `1.5 s`、`4.87 s`），不足 1 秒显示毫秒（如 `999 ms`）
@@ -859,6 +891,7 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
 | 🧭 模型上下文注入     | `ctx-inject`      | 模型信息已注入提示词                                                                                                     |
 | ✂ 客户端请求提示词原文替换 | `prompt-replace` | 客户端请求提示词原文替换规则已生效                                                                                 |
 | 🎭 聊天预设注入       | `chat-preset`     | 聊天预设条目已注入客户端请求（含预填充）                                                                                 |
+| 📖 世界书注入         | `world-book`      | 世界书条目被聊天历史关键词命中并注入客户端请求                                                                            |
 | 🔧 模型名还原         | `model-alias`     | 显示名（含前后缀）已还原为上游真实模型 ID                                                                                |
 
 > 💡 **提示**：保护标记让排查死循环、重复输出、历史污染等问题一目了然——例如看到 `dedup-trip` + `warn-inject` 组合，说明上游正在复读且防护已介入。
@@ -1032,7 +1065,108 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
 }
 ```
 
-> 💡 **提示**：执行顺序固定为「客户端请求提示词原文替换 → 模型上下文注入 → 复读警告注入 → 聊天预设 → 视觉代理 → GIF 转换」，保证预填充始终位于 `messages` 末尾的最后一步。`Merge=true` 且末尾已有 `assistant` 消息时，预填充内容会直接追加到该消息（无分隔符，保持续写语义）。
+> 💡 **提示**：执行顺序固定为「客户端请求提示词原文替换 → 模型上下文注入 → 复读警告注入 → 世界书 → 聊天预设 → 视觉代理 → GIF 转换」，保证预填充始终位于 `messages` 末尾的最后一步。`Merge=true` 且末尾已有 `assistant` 消息时，预填充内容会直接追加到该消息（无分隔符，保持续写语义）。
+
+### 📖 世界书（WorldBook）
+
+`WorldBook` 类似 SillyTavern 的世界书（World Info / Lorebook）：维护多本命名世界书（**启用的世界书可同时生效**），转发前扫描客户端对话历史最近 N 条消息，命中关键词（或常驻）的条目按配置的位置/角色/深度注入请求——适合做角色设定、世界观知识、术语解释等**按需注入**的上下文，不触发就不占用 token。
+
+#### 全局字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `Enable` | bool | 总开关（默认 `false`） |
+| `ScanDepth` | int | 扫描最近 N 条消息（默认 `4`，上限 `50`；`0` 回退默认值）。只扫描非 `system` 消息，`depth` 从最后一条往前数 |
+| `MaxTokens` | int | 触发内容总 token 预算（`0` = 不限制）；按排序顺序累加，超出预算的条目跳过 |
+| `Recursion` | bool | 递归触发：已触发条目的内容会加入扫描文本，继续触发其它条目（最多 4 轮，默认关闭） |
+| `Books` | array | 世界书列表（最多 50 本，每本最多 1000 条） |
+
+#### 世界书与条目字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `Enable`（书） | bool | 是否启用该世界书（总开关开启时，所有启用的世界书一起生效） |
+| `Name`（书） | string | 世界书名（唯一，重名自动加后缀） |
+| `Enable` | bool | 是否启用该条目 |
+| `Name` | string | 条目名称（显示与日志用） |
+| `Keys` | []string | 主关键词：任一命中即触发（逗号/顿号/分号分隔，规范化时拆分去重，大小写精确去重） |
+| `SecondaryKeys` | []string | 次要关键词：`Selective=true` 时参与判定 |
+| `Selective` | bool | 是否启用次要关键词判定（未填次要关键词时主关键词命中即可） |
+| `SelectiveLogic` | int | 次要关键词逻辑：`0`=AND ANY（任一命中）/ `1`=NOT ALL（并非全部命中）/ `2`=NOT ANY（没有任何命中）/ `3`=AND ALL（全部命中） |
+| `Constant` | bool | 常驻条目：始终触发，不检查关键词（概率仍生效） |
+| `Content` | string | 注入内容，支持与聊天预设相同的占位符（`{{model}}` / `{{date}}` / `{{time}}` / `{{datetime}}` / `{{last_user}}`） |
+| `Role` | string | 注入角色：`system` / `user` / `assistant`（默认 `system`） |
+| `Position` | string | 位置：`start` / `before_history`（默认）/ `after_history` / `depth`，含义与聊天预设位置一致 |
+| `Depth` | int | `Position=depth` 时的深度：`0`=最后一条之后，`1`=最后一条之前，依次类推 |
+| `Order` | int | 同位置排序：数值大的先插入（稳定排序，相同则按配置顺序） |
+| `Probability` | int | 触发概率 1-100（默认 `100`，`0` 视为 `100`） |
+| `CaseSensitive` | bool | 关键词匹配是否区分大小写（默认否） |
+| `MatchWholeWords` | bool | 整词匹配：与酒馆一致，仅 ASCII 字母/数字/下划线视为词内字符（`cat` 不会命中 `concatenate`） |
+| `Group` | string | 互斥分组：同组同时命中只随机保留一条；已激活过的组不再激活其它条目 |
+| `ExcludeRecursion` | bool | 不允许被其它条目的内容递归触发（首次扫描不受影响） |
+
+#### 触发流程
+
+1. 取请求消息（OpenAI / Ollama `messages`，或 Anthropic `messages`）最近 `ScanDepth` 条**非 `system`** 消息的文本拼成扫描文本；`/api/generate` 单 `prompt` 格式直接扫描 `prompt`
+2. 第 1 轮：`Constant=true` 直接命中；否则 `Keys` 任一命中，`Selective=true` 时再按 `SelectiveLogic` 判定 `SecondaryKeys`
+3. 概率判定：`Probability < 100` 时按概率掷骰，未通过的条目本轮不触发（递归轮次不会重复掷骰）
+4. 分组互斥：同 `Group` 同时命中的条目随机保留一条
+5. 若 `Recursion=true`，把本轮新触发条目的 `Content` 追加到扫描文本，继续检测未决定的条目（`ExcludeRecursion` 条目跳过），最多 4 轮
+6. 所有触发条目按 `Order` 降序稳定排序，`MaxTokens > 0` 时按顺序累加 `Content` 估算 token 数、超预算的条目跳过
+7. 复用聊天预设的注入机制按 `Position` / `Role` / `Depth` 注入：OpenAI / Ollama `messages` 正常插入；Anthropic `system` 条目合并进顶层 `system` 字段；`/api/generate` 单 `prompt` 按前后拼接
+
+> 💡 **提示**：世界书在聊天预设**之前**执行，扫描的是客户端原始对话历史，聊天预设注入的内容不会误触发世界书条目。带 `tools` 的请求同样会正常注入世界书条目（世界书没有预填充概念，不受工具调用兼容逻辑影响）；`depth` 插入同样会避开 `tool_calls` 与工具结果之间。
+
+#### 导入酒馆世界书（SillyTavern JSON）
+
+配置页「📖 世界书」卡片提供 **📥 导入酒馆世界书** 按钮，支持两种来源：
+
+- **SillyTavern 世界书导出**（`entries` 为对象）：`key` / `keysecondary`、`comment`、`content`、`constant`、`selective`、`selectiveLogic`、`order`、`position`（数字）、`depth`、`disable`、`probability` / `useProbability`、`caseSensitive`、`matchWholeWords`、`group`
+- **角色卡 `character_book`**（`entries` 为数组）：`keys` / `secondary_keys`、`content`、`enabled`、`insertion_order`、`position`（`before_char` / `after_char`）、`selective`、`case_sensitive`、`match_whole_words`、`extensions.position` / `extensions.depth` / `extensions.role`
+
+转换规则：
+
+- 酒馆 `position` 数字：`0`（↑Char）/ `1`（↓Char）/ `5`（↑EM）/ `6`（↓EM）→ `before_history` / `after_history`；`2`（↑AN）/ `3`（↓AN）→ `after_history`；`4`（@D）→ `depth`（深度取 `depth` 字段）；`7`（Outlet）不注入，导入时跳过
+- 角色卡：`position` 字符串 `before_char` → `before_history`，`after_char` → `after_history`；`extensions.position=4` → `depth`（深度取 `extensions.depth`）
+- `disable=true` / `enabled=false` → `Enable=false`（保留条目，可在页面手动启用）
+- 空内容条目、以及无关键词且非常驻的条目不触发，导入时跳过
+- `useProbability=false` 或概率非法时按 `100` 处理；`role` 数字 `0/1/2` 映射为 `system/user/assistant`
+- 导入结果作为新世界书加入，重名自动加后缀，**不会覆盖现有世界书**；保存配置后生效
+- 酒馆专属宏（`{{char}}` / `{{user}}` / `{{getvar::...}}` 等）与冷却/延迟（sticky / cooldown / delay）等高级设置不在导入范围内
+
+#### 世界书示例
+
+```json
+"WorldBook": {
+    "Enable": true,
+    "ScanDepth": 4,
+    "Recursion": false,
+    "Books": [
+        {
+            "Enable": true,
+            "Name": "默认世界书",
+            "Entries": [
+                {
+                    "Enable": true,
+                    "Name": "龙族设定",
+                    "Keys": ["龙", "巨龙", "dragon"],
+                    "Content": "龙族生活在北方冰原，以寒晶为食。",
+                    "Role": "system",
+                    "Position": "before_history",
+                    "Order": 10
+                },
+                {
+                    "Enable": true,
+                    "Name": "世界背景",
+                    "Constant": true,
+                    "Content": "故事发生在名为艾泽兰的大陆。",
+                    "Position": "after_history"
+                }
+            ]
+        }
+    ]
+}
+```
 
 ### 🛡️ 自定义加密 UUID
 

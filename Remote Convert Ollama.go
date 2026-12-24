@@ -37,6 +37,7 @@ import (
 	"image/png"
 	"io"
 	"math/big"
+	mrand "math/rand"
 	"net"
 	"net/http"
 	"os"
@@ -224,6 +225,166 @@ func activeChatPreset() *ChatPreset {
 		}
 	}
 	return &cfg.ChatPreset.Presets[0]
+}
+
+// WorldBookEntry 世界书条目（类似 SillyTavern 的 World Info / Lorebook 条目）
+type WorldBookEntry struct {
+	Enable           bool     `json:"Enable"`                     // 是否启用该条目
+	Name             string   `json:"Name,omitempty"`             // 条目名称（显示与日志用）
+	Keys             []string `json:"Keys,omitempty"`             // 主关键词：任一命中即触发（Constant=true 时忽略）
+	SecondaryKeys    []string `json:"SecondaryKeys,omitempty"`    // 次要关键词：Selective=true 时参与判定
+	Selective        bool     `json:"Selective,omitempty"`        // 是否启用次要关键词判定
+	SelectiveLogic   int      `json:"SelectiveLogic,omitempty"`   // 0=AND ANY / 1=NOT ALL / 2=NOT ANY / 3=AND ALL
+	Constant         bool     `json:"Constant,omitempty"`         // 常驻条目：始终触发（不检查关键词）
+	Content          string   `json:"Content"`                    // 注入内容（支持占位符）
+	Role             string   `json:"Role,omitempty"`             // 注入角色：system / user / assistant（默认 system）
+	Position         string   `json:"Position,omitempty"`         // 位置：start / before_history / after_history / depth
+	Depth            int      `json:"Depth,omitempty"`            // Position=depth 时的深度（0=最后一条之后）
+	Order            int      `json:"Order,omitempty"`            // 同位置排序：数值大的先插入
+	Probability      int      `json:"Probability,omitempty"`      // 触发概率 1-100（0 视为 100）
+	CaseSensitive    bool     `json:"CaseSensitive,omitempty"`    // 关键词大小写敏感
+	MatchWholeWords  bool     `json:"MatchWholeWords,omitempty"`  // 整词匹配（前后不能是字母/数字）
+	Group            string   `json:"Group,omitempty"`            // 互斥分组：同组同时命中只随机保留一条
+	ExcludeRecursion bool     `json:"ExcludeRecursion,omitempty"` // 不允许被其它条目的内容递归触发
+}
+
+// WorldBook 世界书（一本书 = 一组条目）
+type WorldBook struct {
+	Enable  bool             `json:"Enable"`            // 是否启用该世界书
+	Name    string           `json:"Name"`              // 世界书名（唯一）
+	Entries []WorldBookEntry `json:"Entries,omitempty"` // 条目列表
+}
+
+// WorldBookConfig 世界书配置：总开关 + 全局扫描参数 + 世界书库
+type WorldBookConfig struct {
+	Enable    bool        `json:"Enable"`              // 总开关
+	ScanDepth int         `json:"ScanDepth,omitempty"` // 扫描最近 N 条消息（0=默认 4，上限 50）
+	MaxTokens int         `json:"MaxTokens,omitempty"` // 触发内容总 token 预算（0=不限制）
+	Recursion bool        `json:"Recursion,omitempty"` // 递归触发：已触发条目的内容可再触发其它条目
+	Books     []WorldBook `json:"Books,omitempty"`     // 世界书列表
+}
+
+// 世界书常量
+const (
+	wbMaxBooks          = 50
+	wbMaxEntriesPerBook = 1000
+	wbDefaultScanDepth  = 4
+	wbMaxScanDepth      = 50
+	wbRecursionRounds   = 4 // 递归触发最大轮数
+)
+
+// normalizeWorldBookKeywords 规范化关键词列表：支持单个元素内逗号分隔、清理空白、去重保持顺序
+func normalizeWorldBookKeywords(keys []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range keys {
+		for _, part := range strings.FieldsFunc(raw, func(r rune) bool {
+			return r == ',' || r == '，' || r == ';' || r == '；' || r == '\n' || r == '\r'
+		}) {
+			k := strings.TrimSpace(part)
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// normalizeWorldBookPos 规范化世界书条目位置（不支持 prefill；旧值 after_system/bottom 兼容）
+func normalizeWorldBookPos(pos string) string {
+	switch strings.ToLower(strings.TrimSpace(pos)) {
+	case cpPosStart:
+		return cpPosStart
+	case cpPosBeforeHistory, cpPosAfterSystem:
+		return cpPosBeforeHistory
+	case cpPosAfterHistory, cpPosBottom, cpPosPrefill:
+		return cpPosAfterHistory
+	case cpPosDepth:
+		return cpPosDepth
+	}
+	return cpPosBeforeHistory
+}
+
+// normalizeWorldBookEntry 规范化世界书条目：关键词/角色/位置/枚举/概率
+func normalizeWorldBookEntry(e WorldBookEntry) WorldBookEntry {
+	e.Name = strings.TrimSpace(e.Name)
+	e.Keys = normalizeWorldBookKeywords(e.Keys)
+	e.SecondaryKeys = normalizeWorldBookKeywords(e.SecondaryKeys)
+	e.Role = normalizeChatPresetRole(e.Role)
+	e.Position = normalizeWorldBookPos(e.Position)
+	if e.Depth < 0 {
+		e.Depth = 0
+	}
+	if e.SelectiveLogic < 0 || e.SelectiveLogic > 3 {
+		e.SelectiveLogic = 0
+	}
+	if e.Probability <= 0 || e.Probability > 100 {
+		e.Probability = 100
+	}
+	e.Group = strings.TrimSpace(e.Group)
+	return e
+}
+
+// normalizeWorldBook 规范化世界书配置：清理书名、重名去重、数量上限、扫描参数
+func normalizeWorldBook(wb WorldBookConfig) WorldBookConfig {
+	out := WorldBookConfig{Enable: wb.Enable, Recursion: wb.Recursion}
+	out.ScanDepth = wb.ScanDepth
+	if out.ScanDepth <= 0 {
+		out.ScanDepth = wbDefaultScanDepth
+	}
+	if out.ScanDepth > wbMaxScanDepth {
+		out.ScanDepth = wbMaxScanDepth
+	}
+	out.MaxTokens = wb.MaxTokens
+	if out.MaxTokens < 0 {
+		out.MaxTokens = 0
+	}
+	seen := map[string]bool{}
+	for _, b := range wb.Books {
+		if len(out.Books) >= wbMaxBooks {
+			break
+		}
+		name := strings.TrimSpace(b.Name)
+		if name == "" {
+			continue
+		}
+		if seen[name] {
+			base := name
+			for i := 2; ; i++ {
+				cand := fmt.Sprintf("%s (%d)", base, i)
+				if !seen[cand] {
+					name = cand
+					break
+				}
+			}
+		}
+		seen[name] = true
+		nb := WorldBook{Enable: b.Enable, Name: name, Entries: []WorldBookEntry{}}
+		for _, e := range b.Entries {
+			if len(nb.Entries) >= wbMaxEntriesPerBook {
+				break
+			}
+			nb.Entries = append(nb.Entries, normalizeWorldBookEntry(e))
+		}
+		out.Books = append(out.Books, nb)
+	}
+	return out
+}
+
+// activeWorldBooks 返回当前启用的世界书；总开关关闭或没有启用的世界书时返回 nil
+func activeWorldBooks() []WorldBook {
+	if !cfg.WorldBook.Enable {
+		return nil
+	}
+	var out []WorldBook
+	for _, b := range cfg.WorldBook.Books {
+		if b.Enable && len(b.Entries) > 0 {
+			out = append(out, b)
+		}
+	}
+	return out
 }
 
 // ModelContextPrompt 配置：在请求中自动注入当前模型信息（模型ID/上下文长度/最大输出），
@@ -597,6 +758,8 @@ type Config struct {
 	// ChatPreset 聊天预设（类似 SillyTavern 提示词管理器）：按激活预设向客户端请求 messages
 	// 注入 system/user/assistant 条目，支持位置/深度插入与 assistant 预填充（prefill）
 	ChatPreset ChatPresetConfig `json:"ChatPreset,omitempty"`
+	// WorldBook 世界书（类似 SillyTavern 的 World Info / Lorebook）：按聊天历史关键词触发条目并注入
+	WorldBook WorldBookConfig `json:"WorldBook,omitempty"`
 	// VisionProxyPrompt 全局默认视觉代理提示词：模型未自定义 VisionProxyPrompt 时使用（留空=内置默认提示词）
 	VisionProxyPrompt string `json:"VisionProxyPrompt,omitempty"`
 	// VisionImageQuality 全局图片质量配置：视觉识别时图片的压缩策略。
@@ -3998,6 +4161,7 @@ func getDefaultConfig() Config {
 		ModelDetailedSettings:   map[string]ModelDetailedSetting{},              // 模型详细设置：key=上游模型ID, value={ContextLength, MaxOutputTokens, Capabilities}
 		RequestPromptReplace:    map[string]PromptReplaceRule{},                 // 客户端请求提示词原文替换规则
 		ChatPreset:              ChatPresetConfig{},                             // 聊天预设（默认关闭、无预设）
+		WorldBook:               WorldBookConfig{},                              // 世界书（默认关闭、无世界书）
 		VisionProxyPrompt:       defaultVisionProxyPrompt,                       // 全局默认视觉代理提示词
 		VisionImageQuality:      &VisionQuality{Quality: visionQualityBalanced}, // 全局图片质量配置（默认平衡）
 		VisionProxyMemCacheSize: 200,                                            // 视觉代理图片内存缓存大小（默认 200，0=禁用）
@@ -4107,6 +4271,14 @@ func printConfigHelp() {
 	fmt.Println("                     Content 占位符: {{model}} 模型ID · {{date}} 日期 · {{time}} 时间 · {{datetime}} 日期时间 · {{last_user}} 最后一条 user 消息文本")
 	fmt.Println("                     示例: 预填充条目 {Role: assistant, Position: prefill, Content: \"好的，以下是续写：\"}")
 	fmt.Println("                     工具调用兼容: 请求带 tools/functions 或处于工具轮次(末尾 tool/tool_calls)时自动跳过 prefill,其余条目正常注入")
+	fmt.Println(" ▼ WorldBook       : 世界书(类似 SillyTavern 的 World Info / Lorebook),按聊天历史关键词触发条目并注入")
+	fmt.Println("                     格式: {Enable: 总开关, ScanDepth: 扫描最近N条消息(默认4), MaxTokens: 触发内容token预算(0=不限), Recursion: 递归触发, Books: [{Enable, Name, Entries: [...]}]}")
+	fmt.Println("                     Entry: {Enable, Name, Keys: [主关键词], SecondaryKeys: [次要关键词], Selective, SelectiveLogic(0=AND ANY/1=NOT ALL/2=NOT ANY/3=AND ALL),")
+	fmt.Println("                            Constant: 常驻始终触发, Content: 注入内容, Role: system/user/assistant, Position: start/before_history/after_history/depth,")
+	fmt.Println("                            Depth, Order: 同位置排序(大的先插入), Probability: 触发概率1-100, CaseSensitive, MatchWholeWords, Group: 互斥分组, ExcludeRecursion}")
+	fmt.Println("                     触发条件: Constant=true 直接触发;否则主关键词任一命中(Selective=true 时再按 SelectiveLogic 判定次要关键词)")
+	fmt.Println("                     位置含义与 ChatPreset 一致(不支持 prefill);多个世界书同时启用时全部生效")
+	fmt.Println("                     配置页支持「导入酒馆世界书」: 兼容 SillyTavern 世界书导出 JSON 与角色卡 character_book")
 	fmt.Println(" ▼ ModelContextPrompt : 模型上下文信息注入,在提示词中附加当前模型信息,帮助模型自我认知")
 	fmt.Println("                     格式: {Enable: 开关, Position: 插入位置(prepend=插入到首条system之前/无system则新建, append=追加到末尾), Template: 模板}")
 	fmt.Println("                     模板占位符: {model} 模型ID · {context_length} 上下文长度 · {max_output_tokens} 最大输出 · {capabilities} 能力列表 · {vision} 视觉能力说明(原生/代理/不支持)")
@@ -4348,6 +4520,12 @@ func loadConfig() {
 		needSave = true
 	} else {
 		stored.ChatPreset = normalizeChatPreset(stored.ChatPreset)
+	}
+	if _, ok := rawMap["WorldBook"]; !ok {
+		stored.WorldBook = defaultCfg.WorldBook
+		needSave = true
+	} else {
+		stored.WorldBook = normalizeWorldBook(stored.WorldBook)
 	}
 	if _, ok := rawMap["VisionProxyPrompt"]; !ok {
 		stored.VisionProxyPrompt = defaultCfg.VisionProxyPrompt
@@ -4970,6 +5148,7 @@ const (
 	rtProtCtxInject     = "ctx-inject"      // 模型上下文注入
 	rtProtPromptReplace = "prompt-replace"  // 客户端请求提示词原文替换
 	rtProtChatPreset    = "chat-preset"     // 聊天预设（插入/预填充）
+	rtProtWorldBook     = "world-book"      // 世界书（关键词触发注入）
 	rtProtModelAlias    = "model-alias"     // 模型名还原
 )
 
@@ -5911,6 +6090,12 @@ func apiSaveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	// 规范化聊天预设（角色/位置枚举回退、重名去重、数量上限）
 	newCfg.ChatPreset = normalizeChatPreset(newCfg.ChatPreset)
+	// 旧页面（未携带 WorldBook 字段）保存时保持当前运行值，避免世界书配置被静默清空
+	if _, hasWorldBook := rawCfg["WorldBook"]; !hasWorldBook {
+		newCfg.WorldBook = cfg.WorldBook
+	}
+	// 规范化世界书（关键词清理、角色/位置枚举回退、重名去重、数量上限）
+	newCfg.WorldBook = normalizeWorldBook(newCfg.WorldBook)
 
 	// 思考标签消毒：旧版配置页未携带 ThinkTag 字段时保持当前运行值（防误关防护）
 	// 请求侧/响应侧/角色同理：缺失即沿用当前运行值，避免老页面保存后子开关被静默清零
@@ -6165,6 +6350,7 @@ func applyConfigToRuntime(newCfg Config) {
 	cfg.ModelDetailedSettings = newCfg.ModelDetailedSettings
 	cfg.RequestPromptReplace = newCfg.RequestPromptReplace
 	cfg.ChatPreset = normalizeChatPreset(newCfg.ChatPreset)
+	cfg.WorldBook = normalizeWorldBook(newCfg.WorldBook)
 	cfg.VisionProxyPrompt = newCfg.VisionProxyPrompt
 	// 图片质量配置（指针类型，规范化后赋值）
 	vq := normalizeVisionQuality(ptrOrZero(newCfg.VisionImageQuality))
@@ -10545,7 +10731,19 @@ func chatPresetMergeDesc(e ChatPresetEntry) string {
 // 返回 (处理后的请求体, 是否发生了修改)
 func applyChatPreset(body []byte, path string) ([]byte, bool) {
 	preset := activeChatPreset()
-	if preset == nil || len(body) == 0 {
+	if preset == nil {
+		return body, false
+	}
+	return applyPresetEntries(body, path, "🎭 聊天预设 ["+preset.Name+"]", preset.Entries)
+}
+
+// applyPresetEntries 将一组预设条目注入请求体（聊天预设与世界书共用）。
+// tag 为日志前缀（如 "🎭 聊天预设 [名称]" / "📖 世界书"）。
+// 支持 OpenAI/Ollama messages、Anthropic 顶层 system、Ollama 单 prompt；
+// 工具调用轮次自动跳过 assistant 预填充，depth 插入避开工具调用配对。
+// 返回 (处理后的请求体, 是否发生了修改)
+func applyPresetEntries(body []byte, path, tag string, entries []ChatPresetEntry) ([]byte, bool) {
+	if len(body) == 0 || len(entries) == 0 {
 		return body, false
 	}
 
@@ -10566,14 +10764,14 @@ func applyChatPreset(body []byte, path string) ([]byte, bool) {
 		}
 		toolTurn := chatPresetInToolTurn(req, nil)
 		var preParts, postParts []string
-		for _, e := range preset.Entries {
+		for _, e := range entries {
 			if !e.Enable || strings.TrimSpace(e.Content) == "" {
 				continue
 			}
 			role := normalizeChatPresetRole(e.Role)
 			pos := normalizeChatPresetPos(e.Position)
 			if toolTurn && pos == cpPosPrefill {
-				fmt.Printf("🎭 聊天预设 [%s]: 检测到工具调用请求，跳过预填充[%s]\n", preset.Name, chatPresetEntryLogName(e))
+				fmt.Printf("%s: 检测到工具调用请求，跳过预填充[%s]\n", tag, chatPresetEntryLogName(e))
 				continue
 			}
 			content := renderChatPresetMacros(e.Content, model, "")
@@ -10601,7 +10799,7 @@ func applyChatPreset(body []byte, path string) ([]byte, bool) {
 		if err != nil {
 			return body, false
 		}
-		fmt.Printf("🎭 聊天预设 [%s]: prompt 字段已更新\n", preset.Name)
+		fmt.Printf("%s: prompt 字段已更新\n", tag)
 		return newBody, true
 	}
 
@@ -10610,7 +10808,7 @@ func applyChatPreset(body []byte, path string) ([]byte, bool) {
 
 	// 渲染所有启用条目（空内容条目跳过）
 	var rendered []chatPresetRenderedEntry
-	for _, e := range preset.Entries {
+	for _, e := range entries {
 		if !e.Enable || strings.TrimSpace(e.Content) == "" {
 			continue
 		}
@@ -10618,7 +10816,7 @@ func applyChatPreset(body []byte, path string) ([]byte, bool) {
 		e.Position = normalizeChatPresetPos(e.Position)
 		if e.Position == cpPosPrefill {
 			if toolTurn {
-				fmt.Printf("🎭 聊天预设 [%s]: 检测到工具调用请求，跳过预填充[%s]\n", preset.Name, chatPresetEntryLogName(e))
+				fmt.Printf("%s: 检测到工具调用请求，跳过预填充[%s]\n", tag, chatPresetEntryLogName(e))
 				continue
 			}
 			e.Role = "assistant"
@@ -10642,7 +10840,7 @@ func applyChatPreset(body []byte, path string) ([]byte, bool) {
 			prepend := re.entry.Position == cpPosStart
 			anthropicMergeSystem(req, re.content, prepend)
 			modified = true
-			fmt.Printf("🎭 聊天预设 [%s]: 条目[%s] → Anthropic 顶层 system (%s)\n", preset.Name, chatPresetEntryLogName(re.entry), re.entry.Position)
+			fmt.Printf("%s: 条目[%s] → Anthropic 顶层 system (%s)\n", tag, chatPresetEntryLogName(re.entry), re.entry.Position)
 		}
 		rendered = kept
 	}
@@ -10694,7 +10892,7 @@ func applyChatPreset(body []byte, path string) ([]byte, bool) {
 			e := re.entry
 			newMessages = mergeOrAppendMessage(newMessages, e.Role, re.content, "\n\n", e.Merge)
 			modified = true
-			fmt.Printf("🎭 聊天预设 [%s]: 条目[%s] → position=%s role=%s%s%s\n", preset.Name, chatPresetEntryLogName(e), e.Position, e.Role, chatPresetDepthDesc(e), chatPresetMergeDesc(e))
+			fmt.Printf("%s: 条目[%s] → position=%s role=%s%s%s\n", tag, chatPresetEntryLogName(e), e.Position, e.Role, chatPresetDepthDesc(e), chatPresetMergeDesc(e))
 		}
 		if i < n {
 			newMessages = append(newMessages, rawMessages[i])
@@ -10706,7 +10904,7 @@ func applyChatPreset(body []byte, path string) ([]byte, bool) {
 		e := re.entry
 		newMessages = mergeOrAppendMessage(newMessages, "assistant", re.content, "", e.Merge)
 		modified = true
-		fmt.Printf("🎭 聊天预设 [%s]: 预填充[%s] → 末尾 assistant%s\n", preset.Name, chatPresetEntryLogName(e), chatPresetMergeDesc(e))
+		fmt.Printf("%s: 预填充[%s] → 末尾 assistant%s\n", tag, chatPresetEntryLogName(e), chatPresetMergeDesc(e))
 	}
 
 	if !modified {
@@ -10717,8 +10915,368 @@ func applyChatPreset(body []byte, path string) ([]byte, bool) {
 	if err != nil {
 		return body, false
 	}
-	fmt.Printf("✅ 聊天预设 [%s] 已应用，请求体已更新\n", preset.Name)
+	fmt.Printf("✅ %s 已应用，请求体已更新\n", tag)
 	return newBody, true
+}
+
+// ================= 世界书（WorldBook）=================
+// 类似 SillyTavern 的 World Info / Lorebook：扫描聊天历史最近 N 条消息，
+// 命中关键词（或常驻）的条目按位置/角色/深度注入请求，复用聊天预设的注入机制。
+
+// worldBookCandidate 世界书候选条目（带所属书名与配置顺序）
+type worldBookCandidate struct {
+	entry WorldBookEntry
+	book  string
+	seq   int // 配置顺序（稳定排序用）
+}
+
+// worldBookMessageText 提取消息的文本内容（string 或多模态 text 块）
+func worldBookMessageText(msg map[string]interface{}) string {
+	switch c := msg["content"].(type) {
+	case string:
+		return c
+	case []interface{}:
+		var parts []string
+		for _, block := range c {
+			bm, ok := block.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			if bt, _ := bm["type"].(string); bt == "text" || bt == "" {
+				if txt, _ := bm["text"].(string); txt != "" {
+					parts = append(parts, txt)
+				}
+			}
+		}
+		return strings.Join(parts, "\n")
+	}
+	return ""
+}
+
+// worldBookScanText 提取最近 scanDepth 条非 system 消息的文本，用于关键词匹配
+func worldBookScanText(messages []interface{}, scanDepth int) string {
+	if scanDepth <= 0 || len(messages) == 0 {
+		return ""
+	}
+	start := len(messages) - scanDepth
+	if start < 0 {
+		start = 0
+	}
+	var parts []string
+	for _, raw := range messages[start:] {
+		msg, ok := raw.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if role, _ := msg["role"].(string); role == "system" {
+			continue
+		}
+		if txt := worldBookMessageText(msg); txt != "" {
+			parts = append(parts, txt)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// worldBookScanTextFromBody 从请求体提取用于世界书触发的扫描文本
+func worldBookScanTextFromBody(body []byte, scanDepth int) (string, bool) {
+	var req map[string]interface{}
+	if err := json.Unmarshal(body, &req); err != nil {
+		return "", false
+	}
+	if rawMessages, ok := req["messages"].([]interface{}); ok {
+		return worldBookScanText(rawMessages, scanDepth), true
+	}
+	if prompt, ok := req["prompt"].(string); ok {
+		return prompt, true
+	}
+	return "", false
+}
+
+// worldBookIsWordRune 整词匹配的边界字符判断：与酒馆一致，仅 ASCII 字母/数字/下划线视为词内字符
+// （中文等非 ASCII 字符不算词内字符，因此中文关键词在中文文本中总能命中）
+func worldBookIsWordRune(r rune) bool {
+	return r == '_' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
+}
+
+// worldBookKeywordHit 判断关键词是否命中扫描文本
+func worldBookKeywordHit(text, key string, caseSensitive, wholeWord bool) bool {
+	if text == "" || key == "" {
+		return false
+	}
+	if !caseSensitive {
+		text = strings.ToLower(text)
+		key = strings.ToLower(key)
+	}
+	if !wholeWord {
+		return strings.Contains(text, key)
+	}
+	for start := 0; start <= len(text)-len(key); {
+		idx := strings.Index(text[start:], key)
+		if idx < 0 {
+			return false
+		}
+		pos := start + idx
+		end := pos + len(key)
+		beforeOK := true
+		if pos > 0 {
+			r, _ := utf8.DecodeLastRuneInString(text[:pos])
+			beforeOK = !worldBookIsWordRune(r)
+		}
+		afterOK := true
+		if end < len(text) {
+			r, _ := utf8.DecodeRuneInString(text[end:])
+			afterOK = !worldBookIsWordRune(r)
+		}
+		if beforeOK && afterOK {
+			return true
+		}
+		start = pos + 1
+	}
+	return false
+}
+
+// worldBookAnyKeyHit 判断关键词列表中是否有任一命中
+func worldBookAnyKeyHit(text string, keys []string, caseSensitive, wholeWord bool) bool {
+	for _, k := range keys {
+		if worldBookKeywordHit(text, k, caseSensitive, wholeWord) {
+			return true
+		}
+	}
+	return false
+}
+
+// worldBookAllKeysHit 判断关键词列表是否全部命中
+func worldBookAllKeysHit(text string, keys []string, caseSensitive, wholeWord bool) bool {
+	for _, k := range keys {
+		if !worldBookKeywordHit(text, k, caseSensitive, wholeWord) {
+			return false
+		}
+	}
+	return true
+}
+
+// worldBookEntryTriggered 判断世界书条目是否被扫描文本触发
+func worldBookEntryTriggered(e WorldBookEntry, scanText string) bool {
+	if e.Constant {
+		return true
+	}
+	if !worldBookAnyKeyHit(scanText, e.Keys, e.CaseSensitive, e.MatchWholeWords) {
+		return false
+	}
+	if !e.Selective || len(e.SecondaryKeys) == 0 {
+		return true
+	}
+	switch e.SelectiveLogic {
+	case 1: // NOT ALL：并非所有次要关键词都命中
+		return !worldBookAllKeysHit(scanText, e.SecondaryKeys, e.CaseSensitive, e.MatchWholeWords)
+	case 2: // NOT ANY：没有任何次要关键词命中
+		return !worldBookAnyKeyHit(scanText, e.SecondaryKeys, e.CaseSensitive, e.MatchWholeWords)
+	case 3: // AND ALL：所有次要关键词都命中
+		return worldBookAllKeysHit(scanText, e.SecondaryKeys, e.CaseSensitive, e.MatchWholeWords)
+	default: // 0 = AND ANY：任一次要关键词命中
+		return worldBookAnyKeyHit(scanText, e.SecondaryKeys, e.CaseSensitive, e.MatchWholeWords)
+	}
+}
+
+// worldBookProbabilityPass 触发概率判定（1-100，0 或 100 视为必定触发）
+func worldBookProbabilityPass(prob int) bool {
+	if prob <= 0 || prob >= 100 {
+		return true
+	}
+	return mrand.Intn(100) < prob
+}
+
+// collectWorldBookEntries 根据扫描文本触发世界书条目并排序/裁剪。
+// 规则：
+//   - Constant=true 直接触发；否则主关键词任一命中，Selective=true 时再按 SelectiveLogic 判定次要关键词
+//   - 概率不通过的条目本轮不触发
+//   - 同 Group 的条目互斥：同轮同时命中时随机保留一条；已激活过的组不再激活其它条目
+//   - Recursion=true 时，已触发条目的内容会加入扫描文本，继续触发其它条目（最多 wbRecursionRounds 轮）
+//   - 按 Order 降序稳定排序（大的先插入），MaxTokens>0 时超预算的条目跳过
+func collectWorldBookEntries(books []WorldBook, scanText string, recursion bool, maxTokens int) []worldBookCandidate {
+	type candState struct {
+		cand    worldBookCandidate
+		decided bool // 已触发或已判定不触发（不再参与后续轮次）
+	}
+	var states []*candState
+	for _, b := range books {
+		for _, e := range b.Entries {
+			if !e.Enable || strings.TrimSpace(e.Content) == "" {
+				continue
+			}
+			states = append(states, &candState{cand: worldBookCandidate{entry: e, book: b.Name, seq: len(states)}})
+		}
+	}
+	if len(states) == 0 {
+		return nil
+	}
+
+	var activated []worldBookCandidate
+	usedGroups := map[string]bool{}
+	recursionText := scanText
+	rounds := 1
+	if recursion {
+		rounds = wbRecursionRounds
+	}
+	for round := 0; round < rounds; round++ {
+		var hit []*candState
+		for _, st := range states {
+			if st.decided {
+				continue
+			}
+			if round > 0 && st.cand.entry.ExcludeRecursion {
+				continue
+			}
+			if worldBookEntryTriggered(st.cand.entry, recursionText) {
+				hit = append(hit, st)
+			}
+		}
+		if len(hit) == 0 {
+			break
+		}
+		// 概率判定：不通过的标记为已决定（递归轮次里不重复掷骰）
+		var passed []*candState
+		for _, st := range hit {
+			if worldBookProbabilityPass(st.cand.entry.Probability) {
+				passed = append(passed, st)
+			} else {
+				st.decided = true
+			}
+		}
+		// 分组互斥：同组同时命中的条目只随机保留一条
+		byGroup := map[string][]*candState{}
+		for _, st := range passed {
+			g := st.cand.entry.Group
+			if g == "" {
+				continue
+			}
+			if usedGroups[g] {
+				st.decided = true
+				continue
+			}
+			byGroup[g] = append(byGroup[g], st)
+		}
+		for g, grp := range byGroup {
+			keep := grp[mrand.Intn(len(grp))]
+			usedGroups[g] = true
+			for _, st := range grp {
+				if st != keep {
+					st.decided = true
+				}
+			}
+		}
+		var newContent []string
+		for _, st := range passed {
+			if st.decided {
+				continue
+			}
+			st.decided = true
+			activated = append(activated, st.cand)
+			newContent = append(newContent, st.cand.entry.Content)
+		}
+		if len(newContent) == 0 {
+			break
+		}
+		if recursion {
+			recursionText = recursionText + "\n" + strings.Join(newContent, "\n")
+		}
+	}
+
+	if len(activated) == 0 {
+		return nil
+	}
+
+	// 按 Order 降序稳定排序（数值大的先插入）
+	sort.SliceStable(activated, func(i, j int) bool {
+		return activated[i].entry.Order > activated[j].entry.Order
+	})
+
+	// Token 预算：按排序顺序累加，超出预算的条目跳过
+	if maxTokens > 0 {
+		total := 0
+		kept := activated[:0]
+		for _, c := range activated {
+			t := estimateTokens(c.entry.Content)
+			if total+t > maxTokens {
+				continue
+			}
+			total += t
+			kept = append(kept, c)
+		}
+		activated = kept
+	}
+	return activated
+}
+
+// worldBookEntryLogName 世界书条目日志显示名
+func worldBookEntryLogName(e WorldBookEntry, book string) string {
+	name := strings.TrimSpace(e.Name)
+	if name == "" {
+		name = "(未命名)"
+	}
+	if book != "" {
+		return book + "/" + name
+	}
+	return name
+}
+
+// triggeredWorldBookEntries 根据请求体触发世界书条目，转换为预设条目（复用注入机制）
+func triggeredWorldBookEntries(body []byte) []ChatPresetEntry {
+	if !cfg.WorldBook.Enable || len(cfg.WorldBook.Books) == 0 || len(body) == 0 {
+		return nil
+	}
+	books := activeWorldBooks()
+	if len(books) == 0 {
+		return nil
+	}
+	scanDepth := cfg.WorldBook.ScanDepth
+	if scanDepth <= 0 {
+		scanDepth = wbDefaultScanDepth
+	}
+	if scanDepth > wbMaxScanDepth {
+		scanDepth = wbMaxScanDepth
+	}
+	scanText, ok := worldBookScanTextFromBody(body, scanDepth)
+	if !ok {
+		return nil
+	}
+	cands := collectWorldBookEntries(books, scanText, cfg.WorldBook.Recursion, cfg.WorldBook.MaxTokens)
+	if len(cands) == 0 {
+		return nil
+	}
+	entries := make([]ChatPresetEntry, 0, len(cands))
+	var names []string
+	for _, c := range cands {
+		e := c.entry
+		role := normalizeChatPresetRole(e.Role)
+		pos := normalizeWorldBookPos(e.Position)
+		depth := e.Depth
+		if depth < 0 {
+			depth = 0
+		}
+		entries = append(entries, ChatPresetEntry{
+			Enable:   true,
+			Name:     worldBookEntryLogName(e, c.book),
+			Role:     role,
+			Content:  e.Content,
+			Position: pos,
+			Depth:    depth,
+		})
+		names = append(names, worldBookEntryLogName(e, c.book))
+	}
+	fmt.Printf("📖 世界书: 触发 %d 条条目: %s\n", len(entries), strings.Join(names, ", "))
+	return entries
+}
+
+// applyWorldBook 应用世界书：按请求的聊天历史触发条目并注入请求体。
+// 返回 (处理后的请求体, 是否发生了修改)
+func applyWorldBook(body []byte, path string) ([]byte, bool) {
+	entries := triggeredWorldBookEntries(body)
+	if len(entries) == 0 {
+		return body, false
+	}
+	return applyPresetEntries(body, path, "📖 世界书", entries)
 }
 
 func logAllRequests(w http.ResponseWriter, r *http.Request) {
@@ -10883,6 +11441,15 @@ func logAllRequests(w http.ResponseWriter, r *http.Request) {
 			if rec != nil {
 				rec.addProtection(rtProtAssistantLoop)
 			}
+		}
+	}
+
+	// 世界书：类似 SillyTavern 的 World Info / Lorebook，按聊天历史关键词触发条目并注入请求。
+	// 在聊天预设之前执行：扫描的是客户端原始对话历史，避免预设注入的内容干扰触发判定。
+	if newBody, changed := applyWorldBook(body, r.URL.Path); changed {
+		body = newBody
+		if rec != nil {
+			rec.addProtection(rtProtWorldBook)
 		}
 	}
 

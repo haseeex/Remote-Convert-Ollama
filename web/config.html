@@ -103,6 +103,27 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 .cp-dot.cp-pos-after_history{background:#8b949e}
 .cp-dot.cp-pos-depth{background:#d29922}
 .cp-dot.cp-pos-prefill{background:#a371f7}
+/* 世界书：左侧编辑区 + 右侧「已启用 / 未启用」两面板（下拉框无法一眼看出哪些启用了） */
+.wb-layout{display:flex;gap:14px;align-items:flex-start}
+.wb-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px}
+.wb-side{flex:0 0 300px;display:flex;flex-direction:column;gap:14px;position:sticky;top:76px}
+.wb-side>.card>.head{flex-wrap:wrap;row-gap:2px;font-size:13px}
+.wb-side>.card>.head .hint{margin-left:auto;white-space:nowrap}
+.wb-list{display:flex;flex-direction:column;gap:6px}
+.wb-list-empty{font-size:12px;color:var(--muted);padding:4px 2px}
+.wb-list-item{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);font-size:12.5px;cursor:pointer;transition:.15s;user-select:none}
+.wb-list-item:hover{border-color:var(--accent)}
+.wb-list-item.active{border-color:var(--accent);background:rgba(88,166,255,.12);box-shadow:inset 3px 0 0 var(--accent)}
+.wb-list-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.wb-list-dot.on{background:var(--green);box-shadow:0 0 6px rgba(63,185,80,.6)}
+.wb-list-dot.off{background:#484f58}
+.wb-list-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-list-count{font-size:11px;color:var(--muted);white-space:nowrap;font-family:Consolas,monospace}
+.wb-list-act{flex-shrink:0;font-size:11px;line-height:1.5;padding:1px 8px;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;transition:.15s}
+.wb-list-act:hover{border-color:var(--accent);color:var(--text)}
+@media(max-width:1150px){.wb-side{flex-basis:250px}}
+@media(max-width:900px){.wb-layout{flex-direction:column}.wb-side{width:100%;flex-basis:auto;position:static;flex-direction:row;gap:14px}.wb-side>.card{flex:1;min-width:0}}
+@media(max-width:640px){.wb-side{flex-direction:column}}
 @media(max-width:680px){.grid2,.grid3{grid-template-columns:1fr}}
 @media(max-width:760px){.layout{flex-direction:column}.tabs{width:100%;flex-direction:row;overflow-x:auto;position:static;padding-bottom:4px}.tab-item{white-space:nowrap}}
 .switch{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
@@ -275,6 +296,7 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
     <div class="tab-item" data-tab="model" onclick="switchTab('model')" data-i18n="tabModel">🧩 模型设置</div>
     <div class="tab-item" data-tab="rules" onclick="switchTab('rules')" data-i18n="tabRules">✂️ 客户端请求提示词原文替换</div>
     <div class="tab-item" data-tab="presets" onclick="switchTab('presets')" data-i18n="tabPresets">🎭 聊天预设</div>
+    <div class="tab-item" data-tab="worldbook" onclick="switchTab('worldbook')" data-i18n="tabWorldBook">📖 世界书</div>
     <div class="tab-item" data-tab="realtime" onclick="switchTab('realtime')" data-i18n="tabRealtime">📡 实时请求</div>
   </div>
   <div class="panels">
@@ -633,6 +655,74 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
       </div>
     </div>
 
+    <div class="panel" id="tab-worldbook">
+      <div class="wb-layout">
+      <div class="wb-main">
+      <div class="card">
+        <div class="head" data-i18n="wbTitle">📖 世界书 WorldBook <span class="hint" data-i18n="wbHint">类似 SillyTavern 的 World Info / Lorebook：聊天历史命中关键词时自动注入条目内容，保存后立即生效</span></div>
+        <div class="body">
+          <div class="row"><label class="switch"><input type="checkbox" id="WbEnable"><span class="track"></span><span class="lbl" data-i18n="wbEnable">启用世界书（所有勾选「启用当前世界书」的世界书同时生效）</span></label></div>
+          <div class="grid3">
+            <div class="row"><label data-i18n="wbScanDepth">扫描深度 ScanDepth（最近 N 条消息，默认 4，上限 50）</label><input type="number" id="WbScanDepth" min="1" max="50" placeholder="4"></div>
+            <div class="row"><label data-i18n="wbMaxTokens">Token 预算 MaxTokens（0=不限制）</label><input type="number" id="WbMaxTokens" min="0" placeholder="0"></div>
+            <div class="row"><label class="switch"><input type="checkbox" id="WbRecursion"><span class="track"></span><span class="lbl" data-i18n="wbRecursion">递归触发（已触发条目的内容可再触发其它条目）</span></label></div>
+          </div>
+          <div class="row">
+            <label data-i18n="wbBook">当前世界书（仅编辑选中的世界书）</label>
+            <div class="cp-bar">
+              <select id="WbBook" onchange="onWbSelectChange()"></select>
+              <input type="text" id="WbName" data-i18n-ph="wbNamePh" placeholder="世界书名称（唯一）" oninput="onWbNameInput()">
+              <button class="btn small" onclick="addWbBook()" data-i18n="btnAddWb">＋ 新建世界书</button>
+              <button class="btn small" onclick="triggerWbImport()" data-i18n="btnImportWb">📥 导入酒馆世界书</button>
+              <input type="file" id="WbImportFile" accept=".json,application/json" style="display:none" onchange="onWbImportFile(this)">
+              <button class="btn small" id="WbDupBtn" onclick="dupWbBook()" data-i18n="btnDupWb">⧉ 复制</button>
+              <button class="btn danger" id="WbDelBtn" onclick="removeWbBook()" data-i18n="btnDeleteWb">✕ 删除世界书</button>
+            </div>
+          </div>
+          <div class="row"><label class="switch"><input type="checkbox" id="WbBookEnable" onchange="onWbBookEnableChange()"><span class="track"></span><span class="lbl" data-i18n="wbBookEnable">启用当前世界书</span></label></div>
+          <div class="cp-help">
+            <div class="cp-help-row">
+              <span class="cp-help-k" data-i18n="wbHelpTrigger">触发规则</span>
+              <span class="cp-chip" data-i18n="wbHelpTriggerDesc">常驻条目始终触发；否则主关键词任一命中即触发（逗号分隔）；勾选「选择性」时再按次要关键词逻辑判定；概率 &lt; 100 时按概率触发</span>
+            </div>
+            <div class="cp-help-row">
+              <span class="cp-help-k" data-i18n="cpHelpPos">位置（底部色条）</span>
+              <span class="cp-chip"><i class="cp-dot cp-pos-start"></i><span data-i18n="cpLegendStart">最前 — 插到 messages 开头</span></span>
+              <span class="cp-chip"><i class="cp-dot cp-pos-before_history"></i><span data-i18n="cpLegendBeforeHistory">聊天历史之前 — 位于前置 system 消息之后</span></span>
+              <span class="cp-chip"><i class="cp-dot cp-pos-after_history"></i><span data-i18n="cpLegendAfterHistory">聊天历史之后 — 追加到原始消息末尾</span></span>
+              <span class="cp-chip"><i class="cp-dot cp-pos-depth"></i><span data-i18n="cpLegendDepth">聊天内深度 — depth 从末尾往前数（0=最后一条之后）</span></span>
+            </div>
+            <div class="cp-help-row">
+              <span class="cp-help-k" data-i18n="cpHelpRole">角色（左侧色条）</span>
+              <span class="cp-chip"><i class="cp-dot cp-role-system"></i><b>system</b></span>
+              <span class="cp-chip"><i class="cp-dot cp-role-user"></i><b>user</b></span>
+              <span class="cp-chip"><i class="cp-dot cp-role-assistant"></i><b>assistant</b></span>
+              <span class="cp-chip"><span data-i18n="wbHelpOrder">Order 大的先插入 · 同 Group 互斥随机保留一条</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="head" data-i18n="wbEntriesTitle">📚 世界书条目 <span class="hint" data-i18n="wbEntriesHint">仅显示当前世界书的条目，可调整顺序</span></div>
+        <div class="body">
+          <div id="wbEntryList"></div>
+          <div><button class="btn small" onclick="addWbEntry()" data-i18n="btnAddWbEntry">＋ 添加条目</button></div>
+        </div>
+      </div>
+      </div>
+      <div class="wb-side">
+        <div class="card">
+          <div class="head" data-i18n="wbEnabledTitle">✅ 已启用的世界书 <span class="hint" data-i18n="wbEnabledHint">点击名称切换编辑</span></div>
+          <div class="body"><div id="wbEnabledList" class="wb-list"></div></div>
+        </div>
+        <div class="card">
+          <div class="head" data-i18n="wbDisabledTitle">⛔ 未启用的世界书 <span class="hint" data-i18n="wbDisabledHint">不会参与触发</span></div>
+          <div class="body"><div id="wbDisabledList" class="wb-list"></div></div>
+        </div>
+      </div>
+      </div>
+    </div>
+
     <div class="panel" id="tab-realtime">
       <div class="card">
         <div class="head" data-i18n="rtTitle">📡 实时请求查看 RealtimeLog <span class="hint" data-i18n="rtHint">内存记录最近的请求与响应（不写磁盘），保存后立即生效</span></div>
@@ -690,7 +780,7 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 </div>
 
 <script>
-var state = { aliases: [], details: [], rules: [], presets: [], cpSel: 0, proxyKeys: [], modelOptions: [], modelsFetched: false, tlsCA: null };
+var state = { aliases: [], details: [], rules: [], presets: [], cpSel: 0, books: [], wbSel: 0, proxyKeys: [], modelOptions: [], modelsFetched: false, tlsCA: null };
 // 实时请求状态提前声明：applyI18n（DOMContentLoaded 时调用）会重渲染列表
 var rtState = { items: [], open: {}, paused: false, es: null, lastId: 0, enabled: true, timer: null };
 
@@ -703,7 +793,7 @@ var I18N = {
     subListen: '监听 {addr} · 保存后立即写入 config.json',
     btnTest: '🔌 测试连接',
     tabConn: '🔌 连接设置', tabSec: '🔒 安全设置', tabLog: '📜 日志设置', tabModel: '🧩 模型设置', tabRules: '✂️ 客户端请求提示词原文替换',
-    tabPresets: '🎭 聊天预设', tabRealtime: '📡 实时请求',
+    tabPresets: '🎭 聊天预设', tabWorldBook: '📖 世界书', tabRealtime: '📡 实时请求',
     rtTitle: '📡 实时请求查看 RealtimeLog', rtHint: '内存记录最近的请求与响应（不写磁盘），保存后立即生效',
     rtEnable: '启用：记录请求与响应到内存（供本页实时查看）',
     rtMaxEntries: '保留条数 MaxEntries（1-1000，默认 100）', rtMaxBodyLen: '请求/响应体截断长度 MaxBodyLen（字符，0=不截断，默认 8000，上限 5000000）',
@@ -726,7 +816,7 @@ var I18N = {
     rtProt_warn_inject: '注入复读警告', rtProt_assistant_loop: 'assistant 循环检测',
     rtProt_vision_proxy: '视觉代理识别', rtProt_ctx_inject: '模型上下文注入',
     rtProt_gif_normalize: 'GIF 直连转换',
-    rtProt_prompt_replace: '客户端请求提示词原文替换', rtProt_chat_preset: '聊天预设注入', rtProt_model_alias: '模型名还原',
+    rtProt_prompt_replace: '客户端请求提示词原文替换', rtProt_chat_preset: '聊天预设注入', rtProt_world_book: '世界书注入', rtProt_model_alias: '模型名还原',
     connListen: '🖥️ 监听设置', connListenHint: '修改 IP / PORT / 端口组合需重启程序生效',
     lblIP: '监听地址 IP', lblPort: 'HTTP 端口 PORT（明文，始终启用）',
     connUpstream: '📡 上游 API', connUpstreamHint: 'OPENAI_KEY 留空表示保持当前密钥',
@@ -838,6 +928,33 @@ var I18N = {
     btnAddPreset: '＋ 新建预设', btnImportPreset: '📥 导入酒馆预设', btnDupPreset: '⧉ 复制', btnAddEntry: '＋ 添加条目', btnDeletePreset: '✕ 删除预设',
     cpImportNoPrompts: '文件中缺少有效的 prompts 提示词，不是可导入的酒馆预设', cpImportReadFail: '读取文件失败',
     cpImportFail: '导入酒馆预设失败: ', cpImportOk: '✅ 已导入酒馆预设「{name}」：{enabled} 条启用 / {disabled} 条禁用（保存配置后生效）',
+    wbTitle: '📖 世界书 WorldBook', wbHint: '类似 SillyTavern 的 World Info / Lorebook：聊天历史命中关键词时自动注入条目内容，保存后立即生效',
+    wbEnable: '启用世界书（所有勾选「启用当前世界书」的世界书同时生效）',
+    wbScanDepth: '扫描深度 ScanDepth（最近 N 条消息，默认 4，上限 50）',
+    wbMaxTokens: 'Token 预算 MaxTokens（0=不限制）',
+    wbRecursion: '递归触发（已触发条目的内容可再触发其它条目）',
+    wbBook: '当前世界书（仅编辑选中的世界书）', wbNamePh: '世界书名称（唯一）',
+    btnAddWb: '＋ 新建世界书', btnImportWb: '📥 导入酒馆世界书', btnDupWb: '⧉ 复制', btnDeleteWb: '✕ 删除世界书',
+    wbBookEnable: '启用当前世界书',
+    wbHelpTrigger: '触发规则', wbHelpTriggerDesc: '常驻条目始终触发；否则主关键词任一命中即触发（逗号分隔）；勾选「选择性」时再按次要关键词逻辑判定；概率 < 100 时按概率触发',
+    wbHelpOrder: 'Order 大的先插入 · 同 Group 互斥随机保留一条',
+    wbEntriesTitle: '📚 世界书条目', wbEntriesHint: '仅显示当前世界书的条目，可调整顺序',
+    btnAddWbEntry: '＋ 添加条目',
+    wbUnnamed: '(未命名)', wbDisabledTag: '(未启用)',
+    wbEnabledTitle: '✅ 已启用的世界书', wbEnabledHint: '点击名称切换',
+    wbDisabledTitle: '⛔ 未启用的世界书', wbDisabledHint: '不参与触发',
+    wbEnabledEmpty: '暂无已启用的世界书', wbDisabledEmpty: '暂无未启用的世界书',
+    wbBtnEnable: '启用', wbBtnDisable: '停用', wbSelectHint: '点击切换为当前编辑的世界书', wbEntryCount: '{n} 条',
+    emptyWbBook: '暂无世界书，点击上方「＋ 新建世界书」或「📥 导入酒馆世界书」', emptyWbEntry: '暂无条目，点击下方「＋ 添加条目」添加',
+    wbConstant: '常驻（始终触发）', wbSelective: '选择性（检查次要关键词）', wbCaseSensitive: '大小写敏感', wbMatchWholeWords: '整词匹配',
+    wbKeys: '主关键词 Keys（逗号分隔，任一命中即触发）', wbKeysPh: '关键词1, 关键词2',
+    wbSecondaryKeys: '次要关键词 SecondaryKeys（逗号分隔）', wbSelectiveLogic: '次要关键词逻辑 SelectiveLogic',
+    wbLogicAny: 'AND ANY — 任一次要关键词命中', wbLogicNotAll: 'NOT ALL — 并非全部次要关键词命中', wbLogicNotAny: 'NOT ANY — 没有任何次要关键词命中', wbLogicAll: 'AND ALL — 全部次要关键词命中',
+    wbProbability: '触发概率 Probability（1-100，默认 100）',
+    wbOrder: '排序 Order（大的先插入）', wbGroup: '互斥分组 Group（同组只保留一条）', wbGroupPh: '留空=不分组',
+    wbExcludeRecursion: '不被递归触发', wbContent: '内容 Content（支持占位符）', wbContentPh: '命中关键词时注入的内容',
+    wbImportNoEntries: '文件中缺少有效的 entries 条目，不是可导入的酒馆世界书',
+    wbImportFail: '导入酒馆世界书失败: ', wbImportOk: '✅ 已导入酒馆世界书「{name}」：{enabled} 条启用 / {disabled} 条禁用（保存配置后生效）',
     cpUnnamed: '(未命名)',
     emptyPreset: '暂无预设，点击上方「＋ 新建预设」创建', emptyPresetEntry: '暂无条目，点击下方「＋ 添加条目」添加',
     lblPresetName: '预设名', presetNamePh: '预设名称（唯一）',
@@ -873,7 +990,7 @@ var I18N = {
     subListen: 'Listening {addr} · saved to config.json immediately',
     btnTest: '🔌 Test Connection',
     tabConn: '🔌 Connection', tabSec: '🔒 Security', tabLog: '📜 Logging', tabModel: '🧩 Models', tabRules: '✂️ Client Prompt Text Replace',
-    tabPresets: '🎭 Chat Presets', tabRealtime: '📡 Realtime',
+    tabPresets: '🎭 Chat Presets', tabWorldBook: '📖 World Book', tabRealtime: '📡 Realtime',
     rtTitle: '📡 Realtime Request Viewer RealtimeLog', rtHint: 'Keeps recent requests and responses in memory (no disk writes); takes effect immediately after save',
     rtEnable: 'Enable: record requests and responses in memory (viewable on this page)',
     rtMaxEntries: 'Max entries MaxEntries (1-1000, default 100)', rtMaxBodyLen: 'Body truncation length MaxBodyLen (chars, 0 = no truncation, default 8000, max 5000000)',
@@ -896,7 +1013,7 @@ var I18N = {
     rtProt_warn_inject: 'Repeat warning injected', rtProt_assistant_loop: 'Assistant loop detected',
     rtProt_vision_proxy: 'Vision proxy', rtProt_ctx_inject: 'Model context injected',
     rtProt_gif_normalize: 'GIF direct conversion',
-    rtProt_prompt_replace: 'Client prompt text replaced', rtProt_chat_preset: 'Chat preset injected', rtProt_model_alias: 'Model name restored',
+    rtProt_prompt_replace: 'Client prompt text replaced', rtProt_chat_preset: 'Chat preset injected', rtProt_world_book: 'World book injected', rtProt_model_alias: 'Model name restored',
     connListen: '🖥️ Listen Settings', connListenHint: 'IP / PORT / port combination changes require restart',
     lblIP: 'Listen IP', lblPort: 'HTTP port PORT (plaintext, always on)',
     connUpstream: '📡 Upstream API', connUpstreamHint: 'Leave OPENAI_KEY empty to keep current key',
@@ -1008,6 +1125,33 @@ var I18N = {
     btnAddPreset: '＋ New Preset', btnImportPreset: '📥 Import SillyTavern', btnDupPreset: '⧉ Duplicate', btnAddEntry: '＋ Add Entry', btnDeletePreset: '✕ Delete Preset',
     cpImportNoPrompts: 'No valid prompts found — not an importable SillyTavern preset', cpImportReadFail: 'Failed to read file',
     cpImportFail: 'SillyTavern preset import failed: ', cpImportOk: '✅ Imported SillyTavern preset "{name}": {enabled} enabled / {disabled} disabled (save config to apply)',
+    wbTitle: '📖 World Book WorldBook', wbHint: 'SillyTavern-style World Info / Lorebook: when chat history matches a keyword, entry content is injected automatically; takes effect on save',
+    wbEnable: 'Enable world books (all books with "Enable current book" checked apply together)',
+    wbScanDepth: 'Scan depth ScanDepth (last N messages, default 4, max 50)',
+    wbMaxTokens: 'Token budget MaxTokens (0 = unlimited)',
+    wbRecursion: 'Recursion (triggered entry content can trigger other entries)',
+    wbBook: 'Current book (only the selected book is edited)', wbNamePh: 'World book name (unique)',
+    btnAddWb: '＋ New Book', btnImportWb: '📥 Import SillyTavern', btnDupWb: '⧉ Duplicate', btnDeleteWb: '✕ Delete Book',
+    wbBookEnable: 'Enable current book',
+    wbHelpTrigger: 'Trigger rules', wbHelpTriggerDesc: 'Constant entries always trigger; otherwise any primary key hit triggers (comma separated); when Selective is on, secondary keys are checked by the selected logic; probability < 100 triggers randomly',
+    wbHelpOrder: 'Higher Order inserts first · entries in the same Group are mutually exclusive (one random keeper)',
+    wbEntriesTitle: '📚 World Book Entries', wbEntriesHint: 'Shows entries of the current book only; order can be adjusted',
+    btnAddWbEntry: '＋ Add Entry',
+    wbUnnamed: '(unnamed)', wbDisabledTag: '(disabled)',
+    wbEnabledTitle: '✅ Enabled World Books', wbEnabledHint: 'Click a name to edit',
+    wbDisabledTitle: '⛔ Disabled World Books', wbDisabledHint: 'Not triggered',
+    wbEnabledEmpty: 'No enabled world books', wbDisabledEmpty: 'No disabled world books',
+    wbBtnEnable: 'Enable', wbBtnDisable: 'Disable', wbSelectHint: 'Click to edit this world book', wbEntryCount: '{n} entries',
+    emptyWbBook: 'No world book yet — click "＋ New Book" or "📥 Import SillyTavern" above', emptyWbEntry: 'No entries yet — click "＋ Add Entry" below',
+    wbConstant: 'Constant (always trigger)', wbSelective: 'Selective (check secondary keys)', wbCaseSensitive: 'Case sensitive', wbMatchWholeWords: 'Whole-word match',
+    wbKeys: 'Primary keys (comma separated, any hit triggers)', wbKeysPh: 'keyword1, keyword2',
+    wbSecondaryKeys: 'Secondary keys (comma separated)', wbSelectiveLogic: 'Secondary key logic',
+    wbLogicAny: 'AND ANY — any secondary key hits', wbLogicNotAll: 'NOT ALL — not all secondary keys hit', wbLogicNotAny: 'NOT ANY — no secondary key hits', wbLogicAll: 'AND ALL — all secondary keys hit',
+    wbProbability: 'Probability (1-100, default 100)',
+    wbOrder: 'Order (higher inserts first)', wbGroup: 'Exclusive group (one entry per group)', wbGroupPh: 'empty = no group',
+    wbExcludeRecursion: 'Exclude recursion', wbContent: 'Content (placeholders supported)', wbContentPh: 'Content injected when keywords are matched',
+    wbImportNoEntries: 'No valid entries found — not an importable SillyTavern world book',
+    wbImportFail: 'SillyTavern world book import failed: ', wbImportOk: '✅ Imported SillyTavern world book "{name}": {enabled} enabled / {disabled} disabled (save config to apply)',
     cpUnnamed: '(unnamed)',
     emptyPreset: 'No preset yet — click "＋ New Preset" above', emptyPresetEntry: 'No entries yet — click "＋ Add Entry" below',
     lblPresetName: 'Preset name', presetNamePh: 'Preset name (unique)',
@@ -1075,7 +1219,7 @@ function applyI18n(){
   // 语言按钮
   $('btnLang').textContent = currentLang === 'zh-CN' ? '🌐 EN' : '🌐 中文';
   // 动态渲染的列表
-  renderAliases(); renderDetails(); renderRules(); renderPresets(); renderProxyKeys();
+  renderAliases(); renderDetails(); renderRules(); renderPresets(); renderWorldBooks(); renderProxyKeys();
   // 实时请求列表（保护徽章文案随语言切换即时刷新）
   rtRenderAll();
   var pb = $('rtPauseBtn');
@@ -1703,6 +1847,41 @@ async function loadCfg(notify){
     }
     $('CpEnable').checked = !!cp.Enable;
     renderPresets();
+
+    // 世界书（WorldBook）：下拉框选择当前世界书，仅渲染当前世界书的条目
+    var wb = c.WorldBook || {};
+    state.books = [];
+    (wb.Books || []).forEach(function(b){
+      var nb = { name: b.Name || '', enable: b.Enable !== false, entries: [] };
+      (b.Entries || []).forEach(function(e){
+        nb.entries.push({
+          enable: e.Enable !== false,
+          name: e.Name || '',
+          keys: (e.Keys || []).join(', '),
+          secondaryKeys: (e.SecondaryKeys || []).join(', '),
+          selective: !!e.Selective,
+          selectiveLogic: e.SelectiveLogic != null ? e.SelectiveLogic : 0,
+          constant: !!e.Constant,
+          content: e.Content || '',
+          role: e.Role || 'system',
+          position: wbNormPos(e.Position),
+          depth: e.Depth != null ? e.Depth : '',
+          order: e.Order != null ? e.Order : '',
+          probability: e.Probability || 100,
+          caseSensitive: !!e.CaseSensitive,
+          matchWholeWords: !!e.MatchWholeWords,
+          group: e.Group || '',
+          excludeRecursion: !!e.ExcludeRecursion
+        });
+      });
+      state.books.push(nb);
+    });
+    state.wbSel = 0;
+    $('WbEnable').checked = !!wb.Enable;
+    $('WbScanDepth').value = wb.ScanDepth || 4;
+    $('WbMaxTokens').value = wb.MaxTokens || 0;
+    $('WbRecursion').checked = !!wb.Recursion;
+    renderWorldBooks();
     updateListenAddr();
     // 首次加载时静默拉一次上游模型列表（失败不打扰用户；之后靠「获取模型列表」按钮手动刷新）
     if(!state.modelsFetched){ fetchModelList(null, true); }
@@ -2102,6 +2281,408 @@ function renderPresets(){
   });
 }
 
+// ================= 世界书（WorldBook） =================
+// 类似 SillyTavern 的 World Info / Lorebook：按聊天历史关键词触发条目并注入请求。
+// 世界书用下拉框管理，页面只渲染当前选中的世界书，避免世界书多了页面被拉得很长。
+function wbPosKeys(){ return ['start', 'before_history', 'after_history', 'depth']; }
+function wbNormPos(pos){
+  pos = String(pos || '').trim();
+  if(pos === 'after_system'){ return 'before_history'; }
+  if(pos === 'bottom' || pos === 'prefill'){ return 'after_history'; }
+  if(wbPosKeys().indexOf(pos) >= 0){ return pos; }
+  return 'before_history';
+}
+function wbSplitKeys(v){
+  if(Array.isArray(v)){ v = v.join(','); }
+  return String(v == null ? '' : v).split(/[,，;；\r\n]+/).map(function(s){ return s.trim(); }).filter(function(s){ return !!s; });
+}
+function wbUsedNames(){
+  var used = {};
+  state.books.forEach(function(b){ used[(b.name || '').trim()] = true; });
+  return used;
+}
+function wbNextBookName(){
+  var used = wbUsedNames();
+  for(var n = 1; ; n++){
+    var name = '世界书 ' + n;
+    if(!used[name]){ return name; }
+  }
+}
+function wbDupBookName(base){
+  var used = wbUsedNames();
+  base = (base || '世界书').trim();
+  var cand = base + ' 副本';
+  if(!used[cand]){ return cand; }
+  for(var n = 2; ; n++){
+    cand = base + ' 副本 ' + n;
+    if(!used[cand]){ return cand; }
+  }
+}
+function wbCurBook(){
+  if(state.wbSel < 0 || state.wbSel >= state.books.length){ return null; }
+  return state.books[state.wbSel];
+}
+function wbSyncSelectLabels(){
+  var sel = $('WbBook');
+  if(!sel){ return; }
+  state.books.forEach(function(b, i){
+    if(sel.options[i]){ sel.options[i].textContent = ((b.name || '').trim() || t('wbUnnamed')) + (b.enable ? '' : ' ' + t('wbDisabledTag')); }
+  });
+}
+function onWbSelectChange(){
+  var v = parseInt($('WbBook').value, 10);
+  state.wbSel = isNaN(v) ? 0 : v;
+  renderWorldBooks();
+}
+function onWbNameInput(){
+  var b = wbCurBook();
+  if(!b){ return; }
+  b.name = $('WbName').value;
+  wbSyncSelectLabels();
+}
+function onWbBookEnableChange(){
+  var b = wbCurBook();
+  if(!b){ return; }
+  b.enable = $('WbBookEnable').checked;
+  wbSyncSelectLabels();
+}
+function addWbBook(){
+  state.books.push({ name: wbNextBookName(), enable: true, entries: [] });
+  state.wbSel = state.books.length - 1;
+  renderWorldBooks();
+}
+function dupWbBook(){
+  var b = wbCurBook();
+  if(!b){ return; }
+  var copy = { name: wbDupBookName(b.name || '世界书'), enable: b.enable, entries: JSON.parse(JSON.stringify(b.entries || [])) };
+  state.books.splice(state.wbSel + 1, 0, copy);
+  state.wbSel = state.wbSel + 1;
+  renderWorldBooks();
+}
+function removeWbBook(){
+  if(!wbCurBook()){ return; }
+  state.books.splice(state.wbSel, 1);
+  if(state.wbSel >= state.books.length){ state.wbSel = state.books.length - 1; }
+  if(state.wbSel < 0){ state.wbSel = 0; }
+  renderWorldBooks();
+}
+function addWbEntry(){
+  var b = wbCurBook();
+  if(!b){ return; }
+  b.entries.push({ enable: true, name: '', keys: '', secondaryKeys: '', selective: false, selectiveLogic: 0, constant: false, content: '', role: 'system', position: 'before_history', depth: '', order: '', probability: 100, caseSensitive: false, matchWholeWords: false, group: '', excludeRecursion: false });
+  renderWorldBooks();
+}
+function removeWbEntry(ei){
+  var b = wbCurBook();
+  if(!b){ return; }
+  b.entries.splice(ei, 1);
+  renderWorldBooks();
+}
+function moveWbEntry(ei, dir){
+  var b = wbCurBook();
+  if(!b){ return; }
+  var ni = ei + dir;
+  if(ni < 0 || ni >= b.entries.length){ return; }
+  var tmp = b.entries[ei]; b.entries[ei] = b.entries[ni]; b.entries[ni] = tmp;
+  renderWorldBooks();
+}
+function onWbPosChange(ei, val){
+  var b = wbCurBook();
+  if(!b || !b.entries[ei]){ return; }
+  b.entries[ei].position = wbNormPos(val);
+  renderWorldBooks();
+}
+function onWbRoleChange(ei, val){
+  var b = wbCurBook();
+  if(!b || !b.entries[ei]){ return; }
+  b.entries[ei].role = val;
+  renderWorldBooks();
+}
+
+// ================= 酒馆世界书导入（SillyTavern World Info JSON） =================
+// 兼容两种来源：
+//   1. SillyTavern 世界书导出：{ entries: { "0": {uid, key, keysecondary, comment, content, constant, selective,
+//      selectiveLogic, order, position, depth, disable, probability, useProbability, caseSensitive, matchWholeWords, group} } }
+//   2. 角色卡 character_book：{ entries: [ { keys, secondary_keys, content, enabled, insertion_order,
+//      position: 'before_char'|'after_char', case_sensitive, selective, comment, extensions: {position, depth, role} } ] }
+// 转换规则：
+//   - position 数字（酒馆）：0/1/5/6 → before_history/after_history；2/3 → after_history；4 → depth（取 depth 字段）；7=outlet 跳过
+//   - position 字符串（角色卡）：'before_char' → before_history，'after_char' → after_history；extensions.position=4 → depth
+//   - disable=true / enabled=false → Enable=false（保留条目，可在页面手动启用）
+//   - 空内容条目跳过
+function wbPickArray(v){
+  if(Array.isArray(v)){ return v; }
+  if(typeof v === 'string'){ return wbSplitKeys(v); }
+  return [];
+}
+function wbConvertSillyTavernBook(obj){
+  if(!obj || typeof obj !== 'object'){ throw new Error(t('wbImportNoEntries')); }
+  var raw = null;
+  if(obj.entries != null){ raw = obj.entries; }
+  else if(obj.character_book && obj.character_book.entries != null){ raw = obj.character_book.entries; }
+  else if(Array.isArray(obj)){ raw = obj; }
+  if(raw == null){ throw new Error(t('wbImportNoEntries')); }
+  var list = [];
+  if(Array.isArray(raw)){ list = raw; }
+  else if(typeof raw === 'object'){
+    Object.keys(raw).forEach(function(k){ if(raw[k] && typeof raw[k] === 'object'){ list.push(raw[k]); } });
+  }
+  if(!list.length){ throw new Error(t('wbImportNoEntries')); }
+
+  var entries = [];
+  var enabledCount = 0, disabledCount = 0;
+  list.forEach(function(it){
+    if(!it || typeof it !== 'object'){ return; }
+    var content = (it.content == null) ? '' : String(it.content);
+    if(!content.trim()){ return; }
+    var keys = wbPickArray(it.key != null ? it.key : it.keys);
+    var secondary = wbPickArray(it.keysecondary != null ? it.keysecondary : it.secondary_keys);
+    var constant = !!it.constant;
+    // 无关键词且非常驻的条目永远不会触发，跳过（与酒馆行为一致）
+    if(!constant && !keys.length){ return; }
+
+    var name = String(it.comment != null ? it.comment : (it.name != null ? it.name : '')).trim();
+    var disable = (it.disable === true) || (it.enabled === false);
+    var selective = !!it.selective;
+    var logic = it.selectiveLogic != null ? it.selectiveLogic : it.selective_logic;
+    if(typeof logic === 'string'){
+      var lm = { AND_ANY: 0, NOT_ALL: 1, NOT_ANY: 2, AND_ALL: 3 };
+      logic = lm[logic.toUpperCase()];
+    }
+    logic = parseInt(logic, 10);
+    if(isNaN(logic) || logic < 0 || logic > 3){ logic = 0; }
+
+    // 位置映射
+    var ext = (it.extensions && typeof it.extensions === 'object') ? it.extensions : {};
+    var rawPos = (it.position != null) ? it.position : ext.position;
+    var depth = parseInt((it.depth != null ? it.depth : ext.depth), 10);
+    if(isNaN(depth) || depth < 0){ depth = 0; }
+    var position = 'before_history';
+    if(typeof rawPos === 'string'){
+      var ps = rawPos.toLowerCase();
+      if(ps === 'before_char' || ps === 'before_char_defs'){ position = 'before_history'; }
+      else if(ps === 'after_char' || ps === 'after_char_defs'){ position = 'after_history'; }
+      else {
+        var pnum = parseInt(ps, 10);
+        rawPos = isNaN(pnum) ? 0 : pnum;
+        position = null;
+      }
+    }
+    if(position === null || typeof rawPos === 'number'){
+      var pn = parseInt(rawPos, 10);
+      if(isNaN(pn)){ pn = 0; }
+      if(pn === 4){ position = 'depth'; }
+      else if(pn === 0 || pn === 1 || pn === 5 || pn === 6){ position = (pn === 1 || pn === 6) ? 'after_history' : 'before_history'; }
+      else if(pn === 2 || pn === 3){ position = 'after_history'; }
+      else if(pn === 7){ return; } // outlet：不注入
+      else if(pn === -1){ position = 'before_history'; } // 角色卡默认值
+      else { position = 'before_history'; }
+    }
+    // 角色卡：extensions.position=4 表示按深度注入
+    if(typeof rawPos === 'string' && ext.position === 4){
+      position = 'depth';
+    }
+
+    var role = it.role != null ? it.role : ext.role;
+    if(typeof role === 'number'){
+      role = role === 1 ? 'user' : (role === 2 ? 'assistant' : 'system');
+    } else {
+      role = String(role || 'system').toLowerCase().trim();
+      if(role !== 'system' && role !== 'user' && role !== 'assistant'){ role = 'system'; }
+    }
+
+    var order = parseInt(it.order != null ? it.order : it.insertion_order, 10);
+    if(isNaN(order)){ order = 0; }
+    var prob = parseInt(it.probability, 10);
+    if(it.useProbability === false || isNaN(prob) || prob <= 0 || prob > 100){ prob = 100; }
+    var caseSensitive = (it.caseSensitive != null) ? !!it.caseSensitive : !!it.case_sensitive;
+    var matchWholeWords = (it.matchWholeWords != null) ? !!it.matchWholeWords : !!it.match_whole_words;
+    var group = String(it.group != null ? it.group : '').trim();
+
+    entries.push({
+      enable: !disable,
+      name: name,
+      keys: keys.join(', '),
+      secondaryKeys: secondary.join(', '),
+      selective: selective,
+      selectiveLogic: logic,
+      constant: constant,
+      content: content,
+      role: role,
+      position: position,
+      depth: position === 'depth' ? String(depth) : '',
+      order: String(order),
+      probability: prob,
+      caseSensitive: caseSensitive,
+      matchWholeWords: matchWholeWords,
+      group: group,
+      excludeRecursion: !!it.excludeRecursion
+    });
+    if(disable){ disabledCount++; } else { enabledCount++; }
+  });
+  return { entries: entries, enabled: enabledCount, disabled: disabledCount };
+}
+function wbUniqueBookName(base){
+  var used = wbUsedNames();
+  base = (base || '').trim() || '酒馆世界书';
+  if(!used[base]){ return base; }
+  return wbDupBookName(base);
+}
+function triggerWbImport(){
+  var input = $('WbImportFile');
+  if(input){ input.value = ''; input.click(); }
+}
+function onWbImportFile(input){
+  var file = input && input.files && input.files[0];
+  if(!file){ return; }
+  var reader = new FileReader();
+  reader.onload = function(){
+    try{
+      var obj = JSON.parse(String(reader.result || ''));
+      var res = wbConvertSillyTavernBook(obj);
+      if(!res.entries.length){ throw new Error(t('wbImportNoEntries')); }
+      var base = String(file.name || '').replace(/\.json$/i, '').trim() || '酒馆世界书';
+      var nb = { name: wbUniqueBookName(base), enable: true, entries: res.entries };
+      state.books.push(nb);
+      state.wbSel = state.books.length - 1;
+      renderWorldBooks();
+      toast(t('wbImportOk', { name: nb.name, enabled: res.enabled, disabled: res.disabled }));
+    }catch(e){
+      toast(t('wbImportFail') + (e && e.message ? e.message : e), 'err');
+    }
+  };
+  reader.onerror = function(){ toast(t('wbImportFail') + t('cpImportReadFail'), 'err'); };
+  reader.readAsText(file, 'utf-8');
+  input.value = '';
+}
+// 右侧「已启用 / 未启用」两面板：一眼看出所有世界书的启用状态，点击名称切换编辑，点击按钮启用/停用
+function wbSelectBook(i){
+  if(i < 0 || i >= state.books.length){ return; }
+  state.wbSel = i;
+  renderWorldBooks();
+}
+function wbSetBookEnable(ev, i, enable){
+  if(ev && ev.stopPropagation){ ev.stopPropagation(); }
+  var b = state.books[i];
+  if(!b){ return; }
+  b.enable = !!enable;
+  renderWorldBooks();
+}
+function wbRenderSideLists(){
+  var onBox = $('wbEnabledList'), offBox = $('wbDisabledList');
+  if(!onBox || !offBox){ return; }
+  var onHtml = '', offHtml = '';
+  state.books.forEach(function(b, i){
+    var nm = (b.name || '').trim() || t('wbUnnamed');
+    var cnt = (b.entries || []).length;
+    var itemCls = 'wb-list-item' + (i === state.wbSel ? ' active' : '');
+    var dot = '<i class="wb-list-dot ' + (b.enable ? 'on' : 'off') + '"></i>';
+    var actLabel = b.enable ? t('wbBtnDisable') : t('wbBtnEnable');
+    var actNext = b.enable ? 'false' : 'true';
+    var html = '<div class="' + itemCls + '" onclick="wbSelectBook(' + i + ')" title="' + esc(t('wbSelectHint')) + '">' +
+      dot +
+      '<span class="wb-list-name">' + esc(nm) + '</span>' +
+      '<span class="wb-list-count">' + esc(t('wbEntryCount', { n: cnt })) + '</span>' +
+      '<button class="wb-list-act" onclick="wbSetBookEnable(event,' + i + ',' + actNext + ')" title="' + esc(actLabel) + '">' + esc(actLabel) + '</button>' +
+      '</div>';
+    if(b.enable){ onHtml += html; } else { offHtml += html; }
+  });
+  onBox.innerHTML = onHtml || '<div class="wb-list-empty">' + esc(t('wbEnabledEmpty')) + '</div>';
+  offBox.innerHTML = offHtml || '<div class="wb-list-empty">' + esc(t('wbDisabledEmpty')) + '</div>';
+}
+function renderWorldBooks(){
+  var sel = $('WbBook');
+  var nameInput = $('WbName');
+  var box = $('wbEntryList');
+  if(!sel || !box){ return; }
+  var dupBtn = $('WbDupBtn'), delBtn = $('WbDelBtn'), enCheck = $('WbBookEnable');
+  if(state.wbSel < 0 || state.wbSel >= state.books.length){ state.wbSel = state.books.length ? 0 : -1; }
+  wbRenderSideLists();
+
+  var opts = '';
+  state.books.forEach(function(b, i){
+    var nm = (b.name || '').trim() || t('wbUnnamed');
+    if(!b.enable){ nm += ' ' + t('wbDisabledTag'); }
+    opts += '<option value="' + i + '"' + (i === state.wbSel ? ' selected' : '') + '>' + esc(nm) + '</option>';
+  });
+  sel.innerHTML = opts;
+  sel.disabled = !state.books.length;
+  if(state.wbSel >= 0){ sel.value = String(state.wbSel); }
+  if(dupBtn){ dupBtn.disabled = !state.books.length; }
+  if(delBtn){ delBtn.disabled = !state.books.length; }
+  if(nameInput){
+    nameInput.disabled = !state.books.length;
+    nameInput.value = state.books.length ? (state.books[state.wbSel].name || '') : '';
+  }
+  if(enCheck){
+    enCheck.disabled = !state.books.length;
+    enCheck.checked = state.books.length ? !!state.books[state.wbSel].enable : false;
+  }
+
+  box.innerHTML = '';
+  if(!state.books.length){
+    box.innerHTML = '<div class="empty">' + esc(t('emptyWbBook')) + '</div>';
+    return;
+  }
+  var b = state.books[state.wbSel];
+  if(!b.entries.length){
+    box.innerHTML = '<div class="empty">' + esc(t('emptyWbEntry')) + '</div>';
+    return;
+  }
+  b.entries.forEach(function(e, ei){
+    var isDepth = e.position === 'depth';
+    var isConstant = !!e.constant;
+    var roleOpts = '';
+    ['system', 'user', 'assistant'].forEach(function(r){
+      roleOpts += '<option value="' + r + '"' + (e.role === r ? ' selected' : '') + '>' + r + '</option>';
+    });
+    var posOpts = '';
+    wbPosKeys().forEach(function(pos){
+      posOpts += '<option value="' + pos + '"' + (e.position === pos ? ' selected' : '') + '>' + esc(cpPosLabel(pos)) + '</option>';
+    });
+    var logicOpts = '';
+    [[0, 'wbLogicAny'], [1, 'wbLogicNotAll'], [2, 'wbLogicNotAny'], [3, 'wbLogicAll']].forEach(function(p){
+      logicOpts += '<option value="' + p[0] + '"' + (Number(e.selectiveLogic) === p[0] ? ' selected' : '') + '>' + esc(t(p[1])) + '</option>';
+    });
+    var item = document.createElement('div');
+    var roleCls = ['system', 'user', 'assistant'].indexOf(e.role) >= 0 ? e.role : 'system';
+    var posCls = wbPosKeys().indexOf(e.position) >= 0 ? e.position : 'before_history';
+    item.className = 'card-item cp-role-' + roleCls + ' cp-pos-' + posCls;
+    item.innerHTML =
+      '<div class="item-head">' +
+        '<label class="switch"><input type="checkbox" ' + (e.enable ? 'checked' : '') + ' onchange="state.books[state.wbSel].entries[' + ei + '].enable=this.checked"><span class="track"></span><span class="lbl">' + esc(t('lblEnable')) + '</span></label>' +
+        '<input type="text" style="flex:1" value="' + esc(e.name) + '" placeholder="' + esc(t('entryNamePh')) + '" oninput="state.books[state.wbSel].entries[' + ei + '].name=this.value">' +
+        '<button class="btn small" onclick="moveWbEntry(' + ei + ',-1)"' + (ei === 0 ? ' disabled' : '') + ' title="' + esc(t('btnMoveUp')) + '">↑</button>' +
+        '<button class="btn small" onclick="moveWbEntry(' + ei + ',1)"' + (ei === b.entries.length - 1 ? ' disabled' : '') + ' title="' + esc(t('btnMoveDown')) + '">↓</button>' +
+        '<button class="btn danger" onclick="removeWbEntry(' + ei + ')" title="' + esc(t('btnDelete')) + '">✕</button>' +
+      '</div>' +
+      '<div class="row">' +
+        '<label class="switch"><input type="checkbox" ' + (isConstant ? 'checked' : '') + ' onchange="state.books[state.wbSel].entries[' + ei + '].constant=this.checked"><span class="track"></span><span class="lbl">' + esc(t('wbConstant')) + '</span></label>' +
+        '<label class="switch"><input type="checkbox" ' + (e.selective ? 'checked' : '') + ' onchange="state.books[state.wbSel].entries[' + ei + '].selective=this.checked"><span class="track"></span><span class="lbl">' + esc(t('wbSelective')) + '</span></label>' +
+        '<label class="switch"><input type="checkbox" ' + (e.caseSensitive ? 'checked' : '') + ' onchange="state.books[state.wbSel].entries[' + ei + '].caseSensitive=this.checked"><span class="track"></span><span class="lbl">' + esc(t('wbCaseSensitive')) + '</span></label>' +
+        '<label class="switch"><input type="checkbox" ' + (e.matchWholeWords ? 'checked' : '') + ' onchange="state.books[state.wbSel].entries[' + ei + '].matchWholeWords=this.checked"><span class="track"></span><span class="lbl">' + esc(t('wbMatchWholeWords')) + '</span></label>' +
+      '</div>' +
+      '<div class="row"><label>' + esc(t('wbKeys')) + '</label><input type="text" value="' + esc(e.keys) + '" placeholder="' + esc(t('wbKeysPh')) + '"' + (isConstant ? ' disabled' : '') + ' oninput="state.books[state.wbSel].entries[' + ei + '].keys=this.value"></div>' +
+      '<div class="grid3">' +
+        '<div class="row"><label>' + esc(t('wbSecondaryKeys')) + '</label><input type="text" value="' + esc(e.secondaryKeys) + '" placeholder="' + esc(t('wbKeysPh')) + '"' + (e.selective ? '' : ' disabled') + ' oninput="state.books[state.wbSel].entries[' + ei + '].secondaryKeys=this.value"></div>' +
+        '<div class="row"><label>' + esc(t('wbSelectiveLogic')) + '</label><select' + (e.selective ? '' : ' disabled') + ' onchange="state.books[state.wbSel].entries[' + ei + '].selectiveLogic=parseInt(this.value,10)">' + logicOpts + '</select></div>' +
+        '<div class="row"><label>' + esc(t('wbProbability')) + '</label><input type="number" min="1" max="100" value="' + esc(e.probability) + '" placeholder="100" oninput="state.books[state.wbSel].entries[' + ei + '].probability=this.value"></div>' +
+      '</div>' +
+      '<div class="grid3">' +
+        '<div class="row"><label>' + esc(t('lblEntryRole')) + '</label><select onchange="onWbRoleChange(' + ei + ',this.value)">' + roleOpts + '</select></div>' +
+        '<div class="row"><label>' + esc(t('lblEntryPos')) + '</label><select onchange="onWbPosChange(' + ei + ',this.value)">' + posOpts + '</select></div>' +
+        '<div class="row"><label>' + esc(t('lblEntryDepth')) + '</label><input type="number" min="0" value="' + esc(e.depth) + '" placeholder="0"' + (isDepth ? '' : ' disabled') + ' oninput="state.books[state.wbSel].entries[' + ei + '].depth=this.value"></div>' +
+      '</div>' +
+      '<div class="grid3">' +
+        '<div class="row"><label>' + esc(t('wbOrder')) + '</label><input type="number" value="' + esc(e.order) + '" placeholder="0" oninput="state.books[state.wbSel].entries[' + ei + '].order=this.value"></div>' +
+        '<div class="row"><label>' + esc(t('wbGroup')) + '</label><input type="text" value="' + esc(e.group) + '" placeholder="' + esc(t('wbGroupPh')) + '" oninput="state.books[state.wbSel].entries[' + ei + '].group=this.value"></div>' +
+        '<div class="row"><label class="switch"><input type="checkbox" ' + (e.excludeRecursion ? 'checked' : '') + ' onchange="state.books[state.wbSel].entries[' + ei + '].excludeRecursion=this.checked"><span class="track"></span><span class="lbl">' + esc(t('wbExcludeRecursion')) + '</span></label></div>' +
+      '</div>' +
+      '<div class="row"><label>' + esc(t('wbContent')) + '</label><textarea rows="4" placeholder="' + esc(t('wbContentPh')) + '" oninput="state.books[state.wbSel].entries[' + ei + '].content=this.value">' + esc(e.content) + '</textarea></div>';
+    box.appendChild(item);
+  });
+}
+
 // 末日循环保护：总开关关闭时子选项置灰禁用（分级联动）
 // 注意：ThinkTag 思考标签消毒独立于总开关生效，不参与置灰
 function toggleDlpInputs(){
@@ -2352,6 +2933,42 @@ function collectCfg(){
     presets.push({ Name: pname, Entries: entries });
   });
 
+  // 世界书（WorldBook）：跳过空名世界书
+  var books = [];
+  state.books.forEach(function(b){
+    var bname = (b.name || '').trim();
+    if(!bname) return;
+    var wbEntries = [];
+    (b.entries || []).forEach(function(e){
+      var we = {
+        Enable: !!e.enable,
+        Name: (e.name || '').trim(),
+        Keys: wbSplitKeys(e.keys),
+        SecondaryKeys: wbSplitKeys(e.secondaryKeys),
+        Selective: !!e.selective,
+        SelectiveLogic: parseInt(e.selectiveLogic, 10) || 0,
+        Constant: !!e.constant,
+        Content: e.content || '',
+        Role: e.role || 'system',
+        Position: wbNormPos(e.position)
+      };
+      if(we.Position === 'depth'){
+        var wd = parseInt(e.depth, 10);
+        we.Depth = (isNaN(wd) || wd < 0) ? 0 : wd;
+      }
+      var wo = parseInt(e.order, 10);
+      if(!isNaN(wo) && wo !== 0){ we.Order = wo; }
+      var wp = parseInt(e.probability, 10);
+      if(!isNaN(wp) && wp > 0 && wp < 100){ we.Probability = wp; }
+      if(e.caseSensitive){ we.CaseSensitive = true; }
+      if(e.matchWholeWords){ we.MatchWholeWords = true; }
+      if((e.group || '').trim()){ we.Group = e.group.trim(); }
+      if(e.excludeRecursion){ we.ExcludeRecursion = true; }
+      wbEntries.push(we);
+    });
+    books.push({ Enable: !!b.enable, Name: bname, Entries: wbEntries });
+  });
+
   return {
     IP: $('IP').value.trim(),
     PORT: $('PORT').value.trim(),
@@ -2459,6 +3076,13 @@ function collectCfg(){
       Enable: $('CpEnable').checked,
       Active: (state.cpSel >= 0 && state.presets[state.cpSel]) ? (state.presets[state.cpSel].name || '').trim() : '',
       Presets: presets
+    },
+    WorldBook: {
+      Enable: $('WbEnable').checked,
+      ScanDepth: (function(){ var v = parseInt($('WbScanDepth').value, 10); return (isNaN(v) || v <= 0) ? 4 : Math.min(v, 50); })(),
+      MaxTokens: (function(){ var v = parseInt($('WbMaxTokens').value, 10); return (isNaN(v) || v < 0) ? 0 : v; })(),
+      Recursion: $('WbRecursion').checked,
+      Books: books
     }
   };
 }
@@ -2723,6 +3347,7 @@ var RT_PROT_META = {
   'ctx-inject': { cls: 'proc', icon: '🧭' },
   'prompt-replace': { cls: 'proc', icon: '✂' },
   'chat-preset': { cls: 'proc', icon: '🎭' },
+  'world-book': { cls: 'proc', icon: '📖' },
   'model-alias': { cls: 'proc', icon: '🔧' }
 };
 
