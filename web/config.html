@@ -30,26 +30,30 @@ html{overflow-y:scroll;scrollbar-gutter:stable}
   *{scrollbar-width:thin;scrollbar-color:#484f58 transparent}
 }
 body{background:linear-gradient(180deg,#0d1117 0%,#0a0e14 100%);color:var(--text);font-family:"Segoe UI",system-ui,"Microsoft YaHei",sans-serif;min-height:100vh;padding-bottom:120px}
-header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;padding:14px 24px;background:rgba(13,17,23,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;padding:14px clamp(12px,1.5vw,28px);background:rgba(13,17,23,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
 header .logo{font-size:22px}
 header h1{font-size:17px;font-weight:600}
 header .sub{font-size:12px;color:var(--muted)}
 header .spacer{flex:1}
-.layout{max-width:1440px;margin:24px auto 0;padding:0 20px;display:flex;gap:16px;align-items:flex-start}
+/* 整页自适应宽度：左侧 Tab 栏贴左边缘、右侧面板贴右边缘，中间内容吃掉剩余宽度 */
+.layout{width:100%;margin:24px auto 0;padding:0 clamp(12px,1.5vw,28px);display:flex;gap:16px;align-items:flex-start}
 .tabs{min-width:150px;width:auto;flex-shrink:0;display:flex;flex-direction:column;gap:4px;position:sticky;top:76px}
 .tab-item{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:9px;border:1px solid transparent;color:var(--muted);font-size:13px;cursor:pointer;transition:.15s;user-select:none;background:transparent}
 .tab-item:hover{color:var(--text);background:rgba(22,27,34,.7)}
 .tab-item.active{color:var(--accent);background:var(--panel);border-color:var(--border);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
 .panels{flex:1;min-width:0;display:flex;flex-direction:column}
+/* 切换 Tab / 二级子页时的轻量淡入：新面板淡入并微微上移，避免内容硬跳变 */
+@keyframes panelIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 .panel{display:none;flex-direction:column;gap:18px}
-.panel.active{display:flex}
+.panel.active{display:flex;animation:panelIn .18s ease-out}
 /* ================= 子页面（二级 Tab） ================= */
 .subtabs{display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:68px;z-index:6;padding:8px 0;background:linear-gradient(180deg,rgba(13,17,23,.97) 60%,rgba(13,17,23,.86));backdrop-filter:blur(8px);border-bottom:1px solid rgba(48,54,61,.55);margin-bottom:-6px}
 .subtab{padding:7px 14px;border-radius:20px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);font-size:12.5px;cursor:pointer;user-select:none;transition:.15s;white-space:nowrap}
 .subtab:hover{color:var(--text);border-color:var(--accent)}
 .subtab.active{color:var(--accent);border-color:var(--accent);background:rgba(88,166,255,.12);font-weight:600}
 .subpanel{display:none;flex-direction:column;gap:18px}
-.subpanel.active{display:flex}
+.subpanel.active{display:flex;animation:panelIn .18s ease-out}
+@media (prefers-reduced-motion:reduce){.panel.active,.subpanel.active{animation:none}}
 /* 卡片头部：右侧工具区（快速跳转等） */
 .head-tools{display:flex;align-items:center;gap:8px;margin-left:12px;flex-shrink:0}
 .head-tools input[type=text]{width:130px;padding:5px 10px;font-size:12px}
@@ -106,7 +110,7 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 /* 世界书：左侧编辑区 + 右侧「已启用 / 未启用」两面板（下拉框无法一眼看出哪些启用了） */
 .wb-layout{display:flex;gap:14px;align-items:flex-start}
 .wb-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px}
-.wb-side{flex:0 0 300px;display:flex;flex-direction:column;gap:14px;position:sticky;top:76px}
+.wb-side{flex:0 0 clamp(300px,18vw,440px);display:flex;flex-direction:column;gap:14px;position:sticky;top:76px}
 .wb-side>.card>.head{flex-wrap:wrap;row-gap:2px;font-size:13px}
 .wb-side>.card>.head .hint{margin-left:auto;white-space:nowrap}
 .wb-list{display:flex;flex-direction:column;gap:6px}
@@ -1269,6 +1273,8 @@ function switchTab(name){
   });
   // 切到实时请求页时启动 SSE 实时推送，离开时断开（省资源）
   if(name === 'realtime'){ rtStart(); } else { rtStop(); }
+  // 主 Tab 内容已整体更换：回到顶部，避免沿用旧页面的滚动偏移造成视觉跳变
+  if(window.scrollY > 0){ window.scrollTo({ top: 0, behavior: 'smooth' }); }
 }
 
 // -------- 二级子页（模型设置内部）--------
