@@ -76,6 +76,12 @@ type ModelDetailedSetting struct {
 	// ChatPreset 模型绑定的聊天预设名（空=未绑定，使用聊天预设面板当前激活的预设）。
 	// 仅在 AllowChatPreset=true 时生效；优先级：模型绑定 > 聊天预设面板。
 	ChatPreset string `json:"ChatPreset,omitempty"`
+	// AllowWorldBook 是否允许该模型使用世界书（默认关闭）。
+	// 关闭时该模型不会使用任何世界书（模型绑定与世界书面板均不生效）。
+	AllowWorldBook bool `json:"AllowWorldBook,omitempty"`
+	// WorldBooks 模型绑定的世界书列表（空=未绑定，使用世界书面板中启用的世界书）。
+	// 仅在 AllowWorldBook=true 时生效；优先级：模型绑定 > 世界书面板。
+	WorldBooks []string `json:"WorldBooks,omitempty"`
 }
 
 // PromptReplaceRule 定义客户端请求提示词原文替换规则
@@ -399,7 +405,7 @@ func normalizeWorldBook(wb WorldBookConfig) WorldBookConfig {
 	return out
 }
 
-// activeWorldBooks 返回当前启用的世界书；总开关关闭或没有启用的世界书时返回 nil
+// activeWorldBooks 返回世界书面板中当前启用的世界书；总开关关闭或没有启用的世界书时返回 nil
 func activeWorldBooks() []WorldBook {
 	if !cfg.WorldBook.Enable {
 		return nil
@@ -411,6 +417,61 @@ func activeWorldBooks() []WorldBook {
 		}
 	}
 	return out
+}
+
+// normalizeBoundWorldBooks 规范化模型绑定的世界书列表：清理空白、去重并保持顺序
+func normalizeBoundWorldBooks(names []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range names {
+		name := strings.TrimSpace(raw)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
+}
+
+// worldBooksForModel 返回指定模型最终生效的世界书：
+//  1. 模型未开启「允许使用世界书」（默认关闭）→ nil，不使用任何世界书
+//  2. 模型绑定的世界书列表中至少有一本存在 → 使用绑定的世界书（优先级高于世界书面板，不受面板总开关与启用状态影响）
+//  3. 未绑定或绑定的世界书全部不存在 → 回退到世界书面板中启用的世界书
+func worldBooksForModel(modelID string) []WorldBook {
+	setting, ok := cfg.ModelDetailedSettings[modelID]
+	if !ok || !setting.AllowWorldBook {
+		return nil
+	}
+	boundNames := normalizeBoundWorldBooks(setting.WorldBooks)
+	if len(boundNames) == 0 {
+		return activeWorldBooks()
+	}
+	var bound []WorldBook
+	var missing []string
+	for _, name := range boundNames {
+		found := false
+		for _, b := range cfg.WorldBook.Books {
+			if b.Name != name {
+				continue
+			}
+			found = true
+			if len(b.Entries) > 0 {
+				bound = append(bound, b)
+			}
+			break
+		}
+		if !found {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		fmt.Printf("⚠️ 模型 [%s] 绑定的世界书不存在: %s\n", modelID, strings.Join(missing, ", "))
+	}
+	if len(bound) > 0 {
+		return bound
+	}
+	return activeWorldBooks()
 }
 
 // ModelContextPrompt 配置：在请求中自动注入当前模型信息（模型ID/上下文长度/最大输出），
@@ -4265,6 +4326,8 @@ func printConfigHelp() {
 	fmt.Println("                     GifNormalize: 主模型 GIF 转换(本模型) true=转换/false=不转换/缺省跟随全局 GifNormalize")
 	fmt.Println("                     AllowChatPreset: 是否允许该模型使用聊天预设(默认 false=不使用任何聊天预设,模型绑定与聊天预设面板均不生效)")
 	fmt.Println("                     ChatPreset: 模型绑定的聊天预设名(需 AllowChatPreset=true;空=未绑定,使用聊天预设面板当前激活预设;优先级:模型绑定 > 聊天预设面板)")
+	fmt.Println("                     AllowWorldBook: 是否允许该模型使用世界书(默认 false=不使用任何世界书,模型绑定与世界书面板均不生效)")
+	fmt.Println("                     WorldBooks: 模型绑定的世界书列表(需 AllowWorldBook=true;空=未绑定,使用世界书面板中启用的世界书;优先级:模型绑定 > 世界书面板)")
 	fmt.Println("                     识别结果按图片内容+提示词哈希缓存到 vision_cache/ 目录,重复图片直接命中缓存,不浪费 token")
 	fmt.Println("                     示例: {\"gpt-4o\": {\"ContextLength\": 128000, \"MaxOutputTokens\": 16384}}")
 	fmt.Println("                     示例: {\"deepseek-chat\": {\"VisionProxyModel\": \"gpt-4o\", \"VisionProxyPrompt\": \"请描述图片内容\"}}")
@@ -6228,13 +6291,14 @@ func apiSaveConfig(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	// 规范化模型详细设置里的图片质量配置与绑定的聊天预设名
+	// 规范化模型详细设置里的图片质量配置、绑定的聊天预设名与绑定的世界书列表
 	for m, s := range newCfg.ModelDetailedSettings {
 		if s.VisionImageQuality != nil {
 			svq := normalizeVisionQuality(*s.VisionImageQuality)
 			s.VisionImageQuality = &svq
 		}
 		s.ChatPreset = strings.TrimSpace(s.ChatPreset)
+		s.WorldBooks = normalizeBoundWorldBooks(s.WorldBooks)
 		newCfg.ModelDetailedSettings[m] = s
 	}
 
@@ -11275,12 +11339,12 @@ func worldBookEntryLogName(e WorldBookEntry, book string) string {
 	return name
 }
 
-// triggeredWorldBookEntries 根据请求体触发世界书条目，转换为预设条目（复用注入机制）
-func triggeredWorldBookEntries(body []byte) []ChatPresetEntry {
-	if !cfg.WorldBook.Enable || len(cfg.WorldBook.Books) == 0 || len(body) == 0 {
+// triggeredWorldBookEntries 根据指定模型生效的世界书与请求体触发条目，转换为预设条目（复用注入机制）
+func triggeredWorldBookEntries(body []byte, model string) []ChatPresetEntry {
+	if len(cfg.WorldBook.Books) == 0 || len(body) == 0 {
 		return nil
 	}
-	books := activeWorldBooks()
+	books := worldBooksForModel(model)
 	if len(books) == 0 {
 		return nil
 	}
@@ -11323,10 +11387,11 @@ func triggeredWorldBookEntries(body []byte) []ChatPresetEntry {
 	return entries
 }
 
-// applyWorldBook 应用世界书：按请求的聊天历史触发条目并注入请求体。
+// applyWorldBook 应用指定模型生效的世界书：按请求的聊天历史触发条目并注入请求体。
+// 模型未开启「允许使用世界书」时不生效；开启后优先级：模型绑定 > 世界书面板。
 // 返回 (处理后的请求体, 是否发生了修改)
-func applyWorldBook(body []byte, path string) ([]byte, bool) {
-	entries := triggeredWorldBookEntries(body)
+func applyWorldBook(body []byte, path, model string) ([]byte, bool) {
+	entries := triggeredWorldBookEntries(body, model)
 	if len(entries) == 0 {
 		return body, false
 	}
@@ -11499,8 +11564,9 @@ func logAllRequests(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 世界书：类似 SillyTavern 的 World Info / Lorebook，按聊天历史关键词触发条目并注入请求。
+	// 模型设置「允许使用世界书」默认关闭；开启后优先级：模型绑定 > 世界书面板。
 	// 在聊天预设之前执行：扫描的是客户端原始对话历史，避免预设注入的内容干扰触发判定。
-	if newBody, changed := applyWorldBook(body, r.URL.Path); changed {
+	if newBody, changed := applyWorldBook(body, r.URL.Path, curModel.Model); changed {
 		body = newBody
 		if rec != nil {
 			rec.addProtection(rtProtWorldBook)

@@ -6,7 +6,7 @@
 <title>Remote Convert Ollama · 配置管理</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Ctext%20x='32'%20y='46'%20font-size='40'%20text-anchor='middle'%3E%F0%9F%90%AD%3C/text%3E%3C/svg%3E">
 <style>
-:root{--bg:#0d1117;--panel:#161b22;--panel2:#1c2128;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--accent2:#1f6feb;--green:#3fb950;--yellow:#d29922;--red:#f85149;--radius:12px;
+:root{--bg:#0d1117;--panel:#161b22;--panel2:#1c2128;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--accent2:#1f6feb;--green:#3fb950;--yellow:#d29922;--red:#f85149;--radius:12px;--tabs-w:222px;
   /* 让浏览器原生控件（select 下拉面板、datalist 候选框、数字框上下箭头、复选框、
      自动填充背景、滚动条）跟随深色主题——不加这一行，原生弹出层会是刺眼的浅色 */
   color-scheme:dark}
@@ -35,13 +35,16 @@ header .logo{font-size:22px}
 header h1{font-size:17px;font-weight:600}
 header .sub{font-size:12px;color:var(--muted)}
 header .spacer{flex:1}
-/* 整页自适应宽度：左侧 Tab 栏贴左边缘、右侧面板贴右边缘，中间内容吃掉剩余宽度 */
-.layout{width:100%;margin:24px auto 0;padding:0 clamp(12px,1.5vw,28px);display:flex;gap:16px;align-items:flex-start}
-.tabs{min-width:150px;width:auto;flex-shrink:0;display:flex;flex-direction:column;gap:4px;position:sticky;top:76px}
-.tab-item{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:9px;border:1px solid transparent;color:var(--muted);font-size:13px;cursor:pointer;transition:.15s;user-select:none;background:transparent}
+/* 整页自适应宽度：左侧 Tab 栏贴左边缘、右侧面板贴右边缘，中间内容吃掉剩余宽度
+   顶部留白 = header 高度(67px) + 9px，使右侧面板顶部与左侧固定菜单（top:76px）齐平 */
+.layout{width:100%;margin:9px auto 0;padding:0 clamp(12px,1.5vw,28px);display:flex;gap:16px;align-items:flex-start}
+/* 左侧菜单固定：脱离文档流始终贴在视口左侧，右侧主内容滚动时菜单不动；
+   菜单项超出视口高度时在菜单内部独立滚动（overscroll-behavior 防止滚到边界带动主页面） */
+.tabs{position:fixed;left:clamp(12px,1.5vw,28px);top:76px;width:var(--tabs-w);max-height:calc(100vh - 92px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px;padding-right:2px;z-index:5}
+.tab-item{display:flex;align-items:center;gap:8px;flex-shrink:0;padding:10px 12px;border-radius:9px;border:1px solid transparent;color:var(--muted);font-size:13px;cursor:pointer;transition:.15s;user-select:none;background:transparent}
 .tab-item:hover{color:var(--text);background:rgba(22,27,34,.7)}
 .tab-item.active{color:var(--accent);background:var(--panel);border-color:var(--border);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
-.panels{flex:1;min-width:0;display:flex;flex-direction:column}
+.panels{flex:1;min-width:0;margin-left:calc(var(--tabs-w) + 16px);display:flex;flex-direction:column}
 /* 切换 Tab / 二级子页时的轻量淡入：新面板淡入并微微上移，避免内容硬跳变 */
 @keyframes panelIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 .panel{display:none;flex-direction:column;gap:18px}
@@ -91,6 +94,24 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 .cp-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .cp-bar select{width:auto;min-width:200px;max-width:320px;flex:0 1 260px}
 .cp-bar input[type=text]{flex:1;min-width:180px}
+/* 聊天预设下拉（自定义）：原生 select 的 option 不支持 HTML，「默认」高亮小标签需要自绘 */
+.cp-bar .cp-dd{flex:0 1 260px;min-width:200px;max-width:320px}
+.cp-dd-btn{width:100%;display:flex;align-items:center;gap:8px;padding:9px 12px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:8px;font-size:13.5px;font-family:inherit;cursor:pointer;text-align:left;transition:border-color .15s}
+.cp-dd-btn:hover:not(:disabled){border-color:#484f58}
+.cp-dd-btn:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(88,166,255,.15)}
+.cp-dd.open .cp-dd-btn{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88,166,255,.15)}
+.cp-dd-btn:disabled{opacity:.55;cursor:not-allowed}
+.cp-dd-cur{flex:1;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden}
+.cp-dd-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-dd-arrow{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #8b949e;flex-shrink:0;transition:transform .15s}
+.cp-dd.open .cp-dd-arrow{transform:rotate(180deg)}
+.cp-dd-panel{position:fixed;z-index:300;background:var(--panel2);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.55);padding:4px;max-height:280px;overflow:auto;font-size:12.5px;min-width:200px}
+.cp-dd-item{display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:7px;cursor:pointer;color:var(--text);transition:background .1s,color .1s}
+.cp-dd-item:hover{background:rgba(88,166,255,.16);color:var(--accent)}
+.cp-dd-item.cur{color:var(--accent);font-weight:600}
+.cp-dd-empty{padding:12px 10px;color:var(--muted);text-align:center;font-size:12px}
+.cp-default-badge{display:inline-flex;align-items:center;flex-shrink:0;padding:1px 7px;border-radius:20px;font-size:10.5px;font-weight:600;line-height:1.5;color:#e3b341;background:rgba(210,153,34,.18);border:1px solid rgba(210,153,34,.5);white-space:nowrap}
+.cp-default-badge::before{content:"★";margin-right:3px;font-size:9px}
 /* 聊天预设说明区：分节 + 胶囊标签，替代原来挤在一起的长文本 */
 .cp-help{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--panel2)}
 .cp-help-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -126,11 +147,19 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 .wb-list-count{font-size:11px;color:var(--muted);white-space:nowrap;font-family:Consolas,monospace}
 .wb-list-act{flex-shrink:0;font-size:11px;line-height:1.5;padding:1px 8px;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;transition:.15s}
 .wb-list-act:hover{border-color:var(--accent);color:var(--text)}
+/* 模型设置：绑定世界书多选胶囊 */
+.wb-bind-list{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#0d1117;min-height:38px;align-items:center}
+.row .wb-bind-item{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--border);border-radius:20px;background:var(--panel2);font-size:12px;color:var(--muted);cursor:pointer;user-select:none;transition:.15s}
+.row .wb-bind-item:hover{border-color:var(--accent);color:var(--text)}
+.row .wb-bind-item.on{border-color:var(--accent);background:rgba(88,166,255,.12);color:var(--accent)}
+.wb-bind-item input[type=checkbox]{accent-color:var(--accent2);cursor:pointer;margin:0;width:auto;flex-shrink:0}
+.wb-bind-item:has(input:disabled){opacity:.55;cursor:not-allowed}
+.wb-bind-empty{font-size:12px;color:var(--muted)}
 @media(max-width:1150px){.split-side{flex-basis:300px}}
 @media(max-width:900px){.split-layout{flex-direction:column}.split-side{width:100%;flex-basis:auto;position:static;flex-direction:row;flex-wrap:wrap;gap:14px;max-height:none;overflow:visible}.split-side>.card{flex:1 1 320px;min-width:0}}
 @media(max-width:640px){.split-side{flex-direction:column}}
 @media(max-width:680px){.grid2,.grid3{grid-template-columns:1fr}}
-@media(max-width:760px){.layout{flex-direction:column}.tabs{width:100%;flex-direction:row;overflow-x:auto;position:static;padding-bottom:4px}.tab-item{white-space:nowrap}}
+@media(max-width:760px){.layout{flex-direction:column}.panels{margin-left:0}.tabs{position:static;left:auto;top:auto;width:100%;flex-direction:row;overflow-x:auto;overflow-y:hidden;max-height:none;padding-bottom:4px;z-index:auto}.tab-item{white-space:nowrap}}
 .switch{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
 .switch input{display:none}
 .switch .track{width:38px;height:21px;background:#30363d;border-radius:21px;position:relative;transition:.2s;flex-shrink:0}
@@ -177,6 +206,16 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 .card-item .item-head .name{font-weight:600;font-size:13px;color:var(--accent);white-space:nowrap}
 /* 超宽屏下规则/详细设置卡片两列并排，提升空间利用率；窄屏单列舒展 */
 #ruleList,#detailList{display:grid!important;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+/* 模型详细设置：不同模型卡片左侧色条（按顺序 8 色循环，模型多了也能快速区分） */
+#detailList .card-item{border-left-width:4px;border-left-style:solid;border-left-color:var(--border)}
+#detailList .card-item.dc-0{border-left-color:#58a6ff}
+#detailList .card-item.dc-1{border-left-color:#3fb950}
+#detailList .card-item.dc-2{border-left-color:#d29922}
+#detailList .card-item.dc-3{border-left-color:#a371f7}
+#detailList .card-item.dc-4{border-left-color:#39c5cf}
+#detailList .card-item.dc-5{border-left-color:#f778ba}
+#detailList .card-item.dc-6{border-left-color:#ff7b72}
+#detailList .card-item.dc-7{border-left-color:#e3b341}
 @media(max-width:1200px){#ruleList,#detailList{grid-template-columns:1fr}}
 @media(max-width:900px){.dtable{grid-template-columns:1fr}}
 #toast{position:fixed;top:72px;right:20px;transform:translateX(120%);background:#1c2128;border:1px solid var(--border);color:var(--text);padding:12px 16px;border-radius:12px;font-size:13.5px;opacity:0;transition:all .3s;z-index:99;max-width:min(440px,82vw);box-shadow:0 8px 24px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px}
@@ -623,12 +662,19 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
       <div class="card">
         <div class="head" data-i18n="presetsTitle">🎭 聊天预设 ChatPreset <span class="hint" data-i18n="presetsHint">类似 SillyTavern 的提示词预设：向客户端请求注入消息、预填充等，保存后立即生效</span></div>
         <div class="body">
-          <div class="row"><label class="switch"><input type="checkbox" id="CpEnable"><span class="track"></span><span class="lbl" data-i18n="cpEnable">启用聊天预设（仅当前激活预设生效）</span></label></div>
+          <div class="row"><label class="switch"><input type="checkbox" id="CpEnable"><span class="track"></span><span class="lbl" data-i18n="cpEnable">启用聊天预设（未绑定聊天预设的模型使用默认预设）</span></label></div>
           <div class="row">
-            <label data-i18n="cpActive">当前预设（保存后作为激活预设生效）</label>
+            <label data-i18n="cpActive">当前编辑预设（仅切换要编辑的预设，不改默认预设）</label>
             <div class="cp-bar">
-              <select id="CpActive" onchange="onCpSelectChange()"></select>
+              <div class="cp-dd" id="CpDropdown">
+                <button type="button" class="cp-dd-btn" id="CpDdBtn" onclick="cpDdToggle(event)" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="cp-dd-cur" id="CpDdCur"></span>
+                  <span class="cp-dd-arrow"></span>
+                </button>
+                <div class="cp-dd-panel hidden" id="CpDdPanel" role="listbox"></div>
+              </div>
               <input type="text" id="CpName" data-i18n-ph="presetNamePh" placeholder="预设名称（唯一）" oninput="onCpNameInput()">
+              <button class="btn small" id="CpDefaultBtn" onclick="setDefaultPreset()">⭐ 设为默认</button>
               <button class="btn small" onclick="addPreset()" data-i18n="btnAddPreset">＋ 新建预设</button>
               <button class="btn small" onclick="triggerPresetImport()" data-i18n="btnImportPreset">📥 导入酒馆预设</button>
               <input type="file" id="CpImportFile" accept=".json,application/json" style="display:none" onchange="onPresetImportFile(this)">
@@ -793,7 +839,7 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 </div>
 
 <script>
-var state = { aliases: [], details: [], rules: [], presets: [], cpSel: 0, books: [], wbSel: 0, proxyKeys: [], modelOptions: [], modelsFetched: false, tlsCA: null };
+var state = { aliases: [], details: [], rules: [], presets: [], cpSel: 0, cpDefault: '', books: [], wbSel: 0, proxyKeys: [], modelOptions: [], modelsFetched: false, tlsCA: null };
 // 实时请求状态提前声明：applyI18n（DOMContentLoaded 时调用）会重渲染列表
 var rtState = { items: [], open: {}, paused: false, es: null, lastId: 0, enabled: true, timer: null };
 
@@ -932,7 +978,10 @@ var I18N = {
     dlpWarnPrompt: '跨请求警告提示词 WarnPrompt', dlpWarnHint: '熔断后下一轮请求自动注入 system 警告，让 AI 停止复读（只提醒一次）', dlpWarnPh: '【系统警告】你上一轮回复出现了内容重复（疑似陷入死循环）。请立即停止重复输出，直接给出最终答案，不要复读任何已输出的内容。',
     rulesTitle: '✂️ 客户端请求提示词原文替换 RequestPromptReplace', rulesHint: '仅替换客户端请求中的提示词原文，不改变消息结构', btnAddRule: '＋ 添加替换规则',
     presetsTitle: '🎭 聊天预设 ChatPreset', presetsHint: '类似 SillyTavern 的提示词预设：向客户端请求注入消息、预填充等，保存后立即生效',
-    cpEnable: '启用聊天预设（仅当前激活预设生效）', cpActive: '当前预设（保存后作为激活预设生效）',
+    cpEnable: '启用聊天预设（未绑定聊天预设的模型使用默认预设）', cpActive: '当前编辑预设（仅切换要编辑的预设，不改默认预设）',
+    btnSetDefault: '⭐ 设为默认', btnIsDefault: '✓ 默认预设',
+    cpDefaultTag: '默认', cpDefaultBtnTitle: '设为默认预设：未绑定聊天预设的模型会使用此预设（保存配置后生效）',
+    toastCpDefaultSet: '⭐ 已将「{name}」设为默认预设（保存配置后生效）', toastCpDefaultNeedName: '预设名称为空，请先填写名称再设为默认',
     cpHelpMacros: '占位符', cpHelpPos: '位置（底部色条）', cpHelpRole: '角色（左侧色条）',
     cpMacroModel: '模型ID', cpMacroDate: '日期', cpMacroTime: '时间', cpMacroDatetime: '日期时间', cpMacroLastUser: '最后一条 user 消息文本',
     cpMacroContextLength: '上下文长度', cpMacroMaxOutputTokens: '最大输出', cpMacroCapabilities: '能力列表', cpMacroVision: '视觉说明（原生/代理/不支持）',
@@ -989,6 +1038,9 @@ var I18N = {
     lblAllowChatPreset: '允许使用聊天预设（默认关闭；关闭时该模型不使用任何聊天预设，即使聊天预设面板中设置了也不生效）',
     lblBindChatPreset: '绑定聊天预设（优先级：模型绑定 > 聊天预设面板；留空=使用面板设置）',
     cpBindFollowPanel: '跟随聊天预设面板（默认）', cpBindMissing: '（预设不存在）',
+    lblAllowWorldBook: '允许使用世界书（默认关闭；关闭时该模型不使用任何世界书，即使世界书面板中设置了也不生效）',
+    lblBindWorldBooks: '绑定世界书（可多选，优先级：模型绑定 > 世界书面板；不选=使用面板设置）',
+    wbBindEmpty: '暂无世界书（可先在「📖 世界书」面板创建）', wbBindMissing: '（世界书不存在）',
     lblEnable: '启用', lblRuleName: '规则名', ruleNamePh: '规则名称（唯一）',
     lblMode: '替换模式（互斥，只能选一种）', modeNormal: '📄 普通替换', modeWhole: '📝 匹配整段替换', modeForce: '⚡ 强制替换',
     lblRole: '目标角色 role（留空=任意）', optAny: '任意', lblIndex: '消息索引 index（0=第1条）', indexPh: '留空=按角色',
@@ -1133,7 +1185,10 @@ var I18N = {
     dlpWarnPrompt: 'Cross-request warning prompt WarnPrompt', dlpWarnHint: 'After tripping, inject a system warning into the next request so the AI stops repeating (once only)', dlpWarnPh: '[System warning] Your previous reply contained duplicated content (possible loop). Stop repeating immediately and give the final answer directly. Do not repeat any already-output text.',
     rulesTitle: '✂️ Client Request Prompt Text Replace RequestPromptReplace', rulesHint: 'Replace text directly inside client prompt messages only (message structure unchanged)', btnAddRule: '＋ Add Rule',
     presetsTitle: '🎭 Chat Presets ChatPreset', presetsHint: 'SillyTavern-style prompt presets: inject messages into the client request, including prefill; takes effect on save',
-    cpEnable: 'Enable chat presets (only the active preset applies)', cpActive: 'Current preset (becomes active on save)',
+    cpEnable: 'Enable chat presets (models without a bound preset use the default preset)', cpActive: 'Editing preset (switches the editor only, does not change the default preset)',
+    btnSetDefault: '⭐ Set as default', btnIsDefault: '✓ Default preset',
+    cpDefaultTag: 'default', cpDefaultBtnTitle: 'Set as default preset: models without a bound chat preset use it (save config to apply)',
+    toastCpDefaultSet: '⭐ "{name}" is now the default preset (save config to apply)', toastCpDefaultNeedName: 'Preset name is empty — fill in a name before setting it as default',
     cpHelpMacros: 'Placeholders', cpHelpPos: 'Position (bottom stripe)', cpHelpRole: 'Role (left stripe)',
     cpMacroModel: 'model ID', cpMacroDate: 'date', cpMacroTime: 'time', cpMacroDatetime: 'datetime', cpMacroLastUser: 'last user message text',
     cpMacroContextLength: 'context length', cpMacroMaxOutputTokens: 'max output tokens', cpMacroCapabilities: 'capabilities list', cpMacroVision: 'vision note (native/proxy/unsupported)',
@@ -1189,6 +1244,9 @@ var I18N = {
     lblAllowChatPreset: 'Allow chat presets (off by default; when off this model uses no chat preset even if the Chat Preset panel enables one)',
     lblBindChatPreset: 'Bound chat preset (priority: model binding > Chat Preset panel; empty = use the panel)',
     cpBindFollowPanel: 'Follow Chat Preset panel (default)', cpBindMissing: '(preset not found)',
+    lblAllowWorldBook: 'Allow world books (off by default; when off this model uses no world book even if the World Book panel enables one)',
+    lblBindWorldBooks: 'Bound world books (multi-select; priority: model binding > World Book panel; none = use the panel)',
+    wbBindEmpty: 'No world books yet (create one in the World Book tab)', wbBindMissing: '(world book not found)',
     lblEnable: 'Enable', lblRuleName: 'Rule name', ruleNamePh: 'Rule name (unique)',
     lblMode: 'Replace mode (mutually exclusive)', modeNormal: '📄 Normal replace', modeWhole: '📝 Whole-match replace', modeForce: '⚡ Force replace',
     lblRole: 'Target role (empty = any)', optAny: 'Any', lblIndex: 'Message index (0 = first)', indexPh: 'empty = by role',
@@ -1820,7 +1878,7 @@ async function loadCfg(notify){
     if(c.ModelDetailedSettings){
       Object.keys(c.ModelDetailedSettings).forEach(function(k){
         var s = c.ModelDetailedSettings[k] || {};
-        state.details.push({ model: k, cl: s.ContextLength || '', mot: s.MaxOutputTokens || '', caps: (s.Capabilities || []).join(', '), vpm: s.VisionProxyModel || '', vpp: s.VisionProxyPrompt || '', vq: (s.VisionImageQuality || {}).Quality || '', vqp: (s.VisionImageQuality || {}).CustomPercent || '', gif: s.GifNormalize === true ? 'on' : (s.GifNormalize === false ? 'off' : ''), allowCp: s.AllowChatPreset === true, cp: s.ChatPreset || '' });
+        state.details.push({ model: k, cl: s.ContextLength || '', mot: s.MaxOutputTokens || '', caps: (s.Capabilities || []).join(', '), vpm: s.VisionProxyModel || '', vpp: s.VisionProxyPrompt || '', vq: (s.VisionImageQuality || {}).Quality || '', vqp: (s.VisionImageQuality || {}).CustomPercent || '', gif: s.GifNormalize === true ? 'on' : (s.GifNormalize === false ? 'off' : ''), allowCp: s.AllowChatPreset === true, cp: s.ChatPreset || '', allowWb: s.AllowWorldBook === true, wbs: Array.isArray(s.WorldBooks) ? s.WorldBooks.slice() : [] });
       });
     }
     renderDetails();
@@ -1863,10 +1921,16 @@ async function loadCfg(notify){
       state.presets.push(np);
     });
     state.cpSel = 0;
-    if(cp.Active){
+    state.cpDefault = '';
+    var cpActiveName = (cp.Active || '').trim();
+    if(cpActiveName){
       for(var ci = 0; ci < state.presets.length; ci++){
-        if((state.presets[ci].name || '').trim() === cp.Active){ state.cpSel = ci; break; }
+        if((state.presets[ci].name || '').trim() === cpActiveName){ state.cpSel = ci; state.cpDefault = cpActiveName; break; }
       }
+    }
+    if(!state.cpDefault && state.presets.length){
+      // 与后端规范化一致：Active 缺失或失效时默认使用第一个预设
+      state.cpDefault = (state.presets[0].name || '').trim();
     }
     $('CpEnable').checked = !!cp.Enable;
     renderPresets();
@@ -1961,6 +2025,71 @@ function syncDetailCp(i){
   var sel = $('detailCp_' + i);
   if(sel){ sel.disabled = !state.details[i].allowCp; }
 }
+// 绑定世界书列表选项：多选胶囊；当前绑定值不在世界书库时保留并标注，避免静默丢失
+function detailWbChips(i, selected){
+  var sel = [];
+  (selected || []).forEach(function(x){
+    var n = (x || '').trim();
+    if(n && sel.indexOf(n) < 0){ sel.push(n); }
+  });
+  var names = [];
+  state.books.forEach(function(b){
+    var n = (b.name || '').trim();
+    if(n && names.indexOf(n) < 0){ names.push(n); }
+  });
+  var exist = {};
+  names.forEach(function(n){ exist[n] = true; });
+  sel.forEach(function(n){
+    if(!exist[n]){ names.push(n); }
+  });
+  if(!names.length){
+    return '<span class="wb-bind-empty">' + esc(t('wbBindEmpty')) + '</span>';
+  }
+  var html = '';
+  names.forEach(function(n){
+    var on = sel.indexOf(n) >= 0;
+    var label = esc(n) + (exist[n] ? '' : ' ' + esc(t('wbBindMissing')));
+    html += '<label class="wb-bind-item' + (on ? ' on' : '') + '">' +
+      '<input type="checkbox" data-wb="' + esc(n) + '"' + (on ? ' checked' : '') + ' onchange="onDetailWbToggle(' + i + ',this)">' +
+      '<span>' + label + '</span></label>';
+  });
+  return html;
+}
+function onDetailWbToggle(i, el){
+  var d = state.details[i];
+  if(!d){ return; }
+  var name = el.getAttribute('data-wb') || '';
+  var list = d.wbs || (d.wbs = []);
+  var idx = list.indexOf(name);
+  if(el.checked){
+    if(idx < 0){ list.push(name); }
+  } else if(idx >= 0){
+    list.splice(idx, 1);
+  }
+  var item = el.closest ? el.closest('.wb-bind-item') : null;
+  if(item){ item.classList.toggle('on', el.checked); }
+}
+// 模型开关「允许使用世界书」切换时联动绑定列表可用状态
+function syncDetailWb(i){
+  var d = state.details[i];
+  if(!d){ return; }
+  var row = $('detailWbRow_' + i);
+  if(row){ row.classList.toggle('disabled-row', !d.allowWb); }
+  var box = $('detailWb_' + i);
+  if(box){
+    box.querySelectorAll('input[type=checkbox]').forEach(function(el){
+      el.disabled = !d.allowWb;
+    });
+  }
+}
+// 世界书面板增删改后仅刷新绑定列表，不重建模型设置卡片
+function refreshDetailWbOptions(){
+  state.details.forEach(function(d, i){
+    var box = $('detailWb_' + i);
+    if(box){ box.innerHTML = detailWbChips(i, d.wbs); }
+    syncDetailWb(i);
+  });
+}
 
 function renderDetails(){
   var box = $('detailList');
@@ -1968,7 +2097,7 @@ function renderDetails(){
   if(!state.details.length){ box.innerHTML = '<div class="empty">' + t('emptyDetail') + '</div>'; return; }
   state.details.forEach(function(d, i){
     var el = document.createElement('div');
-    el.className = 'card-item';
+    el.className = 'card-item dc-' + (i % 8); // 左侧色条：8 色循环，与 CSS #detailList .card-item.dc-0..7 对应
     el.id = 'detailCard_' + i; // 快速跳转定位用
     el.innerHTML =
       '<div class="item-head"><span class="name">' + t('lblModel') + '</span>' +
@@ -2006,7 +2135,10 @@ function renderDetails(){
       '</div>' +
       '<div class="row"><label class="switch"><input type="checkbox" ' + (d.allowCp ? 'checked' : '') + ' onchange="state.details[' + i + '].allowCp=this.checked;syncDetailCp(' + i + ')"><span class="track"></span><span class="lbl">' + t('lblAllowChatPreset') + '</span></label></div>' +
       '<div class="row"><label>' + t('lblBindChatPreset') + '</label>' +
-      '<select id="detailCp_' + i + '"' + (d.allowCp ? '' : ' disabled') + ' onchange="state.details[' + i + '].cp=this.value">' + detailCpOptions(d.cp) + '</select></div>';
+      '<select id="detailCp_' + i + '"' + (d.allowCp ? '' : ' disabled') + ' onchange="state.details[' + i + '].cp=this.value">' + detailCpOptions(d.cp) + '</select></div>' +
+      '<div class="row"><label class="switch"><input type="checkbox" ' + (d.allowWb ? 'checked' : '') + ' onchange="state.details[' + i + '].allowWb=this.checked;syncDetailWb(' + i + ')"><span class="track"></span><span class="lbl">' + t('lblAllowWorldBook') + '</span></label></div>' +
+      '<div class="row" id="detailWbRow_' + i + '"><label>' + t('lblBindWorldBooks') + '</label>' +
+      '<div class="wb-bind-list" id="detailWb_' + i + '">' + detailWbChips(i, d.wbs) + '</div></div>';
     box.appendChild(el);
   });
   // 同步快速跳转下拉（模型名/数量变化后立即生效）
@@ -2048,7 +2180,7 @@ function renderRules(){
 }
 
 function addAlias(){ state.aliases.push({ key: '', value: '' }); renderAliases(); }
-function addDetail(){ state.details.push({ model: '', cl: '', mot: '', caps: '', vpm: '', vpp: '', vq: '', vqp: '70', allowCp: false, cp: '' }); renderDetails(); }
+function addDetail(){ state.details.push({ model: '', cl: '', mot: '', caps: '', vpm: '', vpp: '', vq: '', vqp: '70', allowCp: false, cp: '', allowWb: false, wbs: [] }); renderDetails(); }
 function addRule(){ state.rules.push({ name: '', enable: true, mode: 'normal', role: '', index: '', prompt: '', replace: '' }); renderRules(); }
 function removeAt(arr, i, render){ arr.splice(i, 1); render(); }
 
@@ -2085,28 +2217,130 @@ function cpCurPreset(){
   if(state.cpSel < 0 || state.cpSel >= state.presets.length){ return null; }
   return state.presets[state.cpSel];
 }
-function cpSyncSelectLabels(){
-  var sel = $('CpActive');
-  if(!sel){ return; }
-  state.presets.forEach(function(p, i){
-    if(sel.options[i]){ sel.options[i].textContent = (p.name || '').trim() || t('cpUnnamed'); }
-  });
+function cpIsDefaultPreset(p){ return !!p && ((p.name || '').trim()) === (state.cpDefault || ''); }
+function cpDdName(p){ return (p && (p.name || '').trim()) || t('cpUnnamed'); }
+function cpDefaultBadge(){ return '<span class="cp-default-badge">' + esc(t('cpDefaultTag')) + '</span>'; }
+// 预设下拉（自定义）：每个选项在名称后渲染高亮「默认」小标签（原生 select 的 option 不支持 HTML）
+var cpDdOpen = false;
+function cpDdItemHTML(p, i){
+  var cur = i === state.cpSel;
+  return '<div class="cp-dd-item' + (cur ? ' cur' : '') + '" role="option" aria-selected="' + (cur ? 'true' : 'false') + '" data-cp-idx="' + i + '" onclick="cpSelectPreset(' + i + ')">' +
+    '<span class="cp-dd-name">' + esc(cpDdName(p)) + '</span>' +
+    (cpIsDefaultPreset(p) ? cpDefaultBadge() : '') +
+    '</div>';
 }
-function onCpSelectChange(){
-  var v = parseInt($('CpActive').value, 10);
-  state.cpSel = isNaN(v) ? 0 : v;
+function cpDdRenderPanel(){
+  var panel = $('CpDdPanel');
+  if(!panel){ return; }
+  if(!state.presets.length){
+    panel.innerHTML = '<div class="cp-dd-empty">' + esc(t('emptyPreset')) + '</div>';
+    return;
+  }
+  var html = '';
+  state.presets.forEach(function(p, i){ html += cpDdItemHTML(p, i); });
+  panel.innerHTML = html;
+}
+function cpDdUpdateBtn(){
+  var cur = $('CpDdCur');
+  var btn = $('CpDdBtn');
+  if(btn){ btn.disabled = !state.presets.length; }
+  if(!cur){ return; }
+  var p = cpCurPreset();
+  if(!p){
+    cur.innerHTML = '<span class="cp-dd-name">' + esc(t('emptyPreset')) + '</span>';
+    return;
+  }
+  cur.innerHTML = '<span class="cp-dd-name">' + esc(cpDdName(p)) + '</span>' + (cpIsDefaultPreset(p) ? cpDefaultBadge() : '');
+}
+// 浮层用 position:fixed，避免被卡片/侧栏的 overflow 裁剪；下方空间不足时向上翻
+function cpDdPosition(){
+  var btn = $('CpDdBtn'), panel = $('CpDdPanel');
+  if(!btn || !panel || panel.classList.contains('hidden')){ return; }
+  var r = btn.getBoundingClientRect();
+  var w = Math.max(r.width, 200);
+  panel.style.width = Math.round(w) + 'px';
+  panel.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - w - 8))) + 'px';
+  var ph = panel.offsetHeight || 240;
+  var roomBelow = window.innerHeight - r.bottom;
+  panel.style.top = Math.round(roomBelow > ph + 12 ? (r.bottom + 4) : Math.max(8, r.top - ph - 4)) + 'px';
+}
+function cpDdOpenPanel(){
+  var dd = $('CpDropdown'), panel = $('CpDdPanel'), btn = $('CpDdBtn');
+  if(!panel || !btn || !state.presets.length){ return; }
+  cpDdRenderPanel();
+  panel.classList.remove('hidden');
+  if(dd){ dd.classList.add('open'); }
+  btn.setAttribute('aria-expanded', 'true');
+  cpDdOpen = true;
+  cpDdPosition();
+}
+function cpDdClose(){
+  var dd = $('CpDropdown'), panel = $('CpDdPanel'), btn = $('CpDdBtn');
+  if(panel){ panel.classList.add('hidden'); }
+  if(dd){ dd.classList.remove('open'); }
+  if(btn){ btn.setAttribute('aria-expanded', 'false'); }
+  cpDdOpen = false;
+}
+function cpDdToggle(e){
+  if(e && e.stopPropagation){ e.stopPropagation(); }
+  if(cpDdOpen){ cpDdClose(); } else { cpDdOpenPanel(); }
+}
+function cpSelectPreset(i){
+  if(i < 0 || i >= state.presets.length){ return; }
+  state.cpSel = i;
+  cpDdClose();
   renderPresets();
+}
+// 预设列表/名称/默认标记变化后刷新下拉按钮与（打开中的）浮层
+function cpSyncSelectLabels(){
+  cpDdUpdateBtn();
+  if(cpDdOpen){ cpDdRenderPanel(); cpDdPosition(); }
+}
+document.addEventListener('click', function(e){
+  if(!cpDdOpen){ return; }
+  var dd = $('CpDropdown');
+  if(dd && e.target && dd.contains(e.target)){ return; }
+  cpDdClose();
+});
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape' && cpDdOpen){ cpDdClose(); }
+});
+window.addEventListener('scroll', function(){ if(cpDdOpen){ cpDdPosition(); } }, true);
+window.addEventListener('resize', function(){ if(cpDdOpen){ cpDdPosition(); } });
+// 刷新默认预设标记与「设为默认」按钮状态（不重建条目编辑器，避免输入被打断）
+function cpRefreshDefaultUI(){
+  cpSyncSelectLabels();
+  var btn = $('CpDefaultBtn');
+  if(!btn){ return; }
+  var isDef = cpIsDefaultPreset(cpCurPreset());
+  btn.disabled = isDef || !state.presets.length;
+  btn.textContent = isDef ? t('btnIsDefault') : t('btnSetDefault');
+  btn.title = t('cpDefaultBtnTitle');
+}
+// 把当前编辑的预设设为默认（Active）：未绑定聊天预设的模型会使用它（保存配置后生效）
+function setDefaultPreset(){
+  var p = cpCurPreset();
+  if(!p){ return; }
+  var name = (p.name || '').trim();
+  if(!name){ toast(t('toastCpDefaultNeedName'), 'err'); return; }
+  state.cpDefault = name;
+  cpRefreshDefaultUI();
+  toast(t('toastCpDefaultSet', { name: name }));
 }
 function onCpNameInput(){
   var p = cpCurPreset();
   if(!p){ return; }
+  var wasDefault = cpIsDefaultPreset(p);
   p.name = $('CpName').value;
-  cpSyncSelectLabels();
+  if(wasDefault){ state.cpDefault = (p.name || '').trim(); }
+  cpRefreshDefaultUI();
   refreshDetailCpOptions();
 }
 function addPreset(){
-  state.presets.push({ name: cpNextPresetName(), entries: [] });
+  var p = { name: cpNextPresetName(), entries: [] };
+  state.presets.push(p);
   state.cpSel = state.presets.length - 1;
+  if(!state.cpDefault){ state.cpDefault = p.name; }
   renderPresets();
 }
 function dupPreset(){
@@ -2118,10 +2352,16 @@ function dupPreset(){
   renderPresets();
 }
 function removePreset(){
-  if(!cpCurPreset()){ return; }
+  var p = cpCurPreset();
+  if(!p){ return; }
+  var removedDefault = cpIsDefaultPreset(p);
   state.presets.splice(state.cpSel, 1);
   if(state.cpSel >= state.presets.length){ state.cpSel = state.presets.length - 1; }
   if(state.cpSel < 0){ state.cpSel = 0; }
+  // 删除默认预设：回退到第一个预设（与后端规范化一致）
+  if(removedDefault){
+    state.cpDefault = state.presets.length ? (state.presets[0].name || '').trim() : '';
+  }
   renderPresets();
 }
 function addPresetEntry(){
@@ -2274,28 +2514,19 @@ function onPresetRoleChange(ei, val){
   renderPresets();
 }
 function renderPresets(){
-  var sel = $('CpActive');
   var nameInput = $('CpName');
   var box = $('presetList');
-  if(!sel || !box){ return; }
+  if(!box){ return; }
   var dupBtn = $('CpDupBtn'), delBtn = $('CpDelBtn');
   if(state.cpSel < 0 || state.cpSel >= state.presets.length){ state.cpSel = state.presets.length ? 0 : -1; }
 
-  // 下拉框选项：value 用索引，避免重名预设互相冲突
-  var opts = '';
-  state.presets.forEach(function(p, i){
-    var nm = (p.name || '').trim() || t('cpUnnamed');
-    opts += '<option value="' + i + '"' + (i === state.cpSel ? ' selected' : '') + '>' + esc(nm) + '</option>';
-  });
-  sel.innerHTML = opts;
-  sel.disabled = !state.presets.length;
-  if(state.cpSel >= 0){ sel.value = String(state.cpSel); }
   if(dupBtn){ dupBtn.disabled = !state.presets.length; }
   if(delBtn){ delBtn.disabled = !state.presets.length; }
   if(nameInput){
     nameInput.disabled = !state.presets.length;
     nameInput.value = state.presets.length ? (state.presets[state.cpSel].name || '') : '';
   }
+  cpRefreshDefaultUI();
   refreshDetailCpOptions();
 
   box.innerHTML = '';
@@ -2400,6 +2631,7 @@ function onWbNameInput(){
   if(!b){ return; }
   b.name = $('WbName').value;
   wbSyncSelectLabels();
+  refreshDetailWbOptions();
 }
 function onWbBookEnableChange(){
   var b = wbCurBook();
@@ -2659,6 +2891,7 @@ function renderWorldBooks(){
   var dupBtn = $('WbDupBtn'), delBtn = $('WbDelBtn'), enCheck = $('WbBookEnable');
   if(state.wbSel < 0 || state.wbSel >= state.books.length){ state.wbSel = state.books.length ? 0 : -1; }
   wbRenderSideLists();
+  refreshDetailWbOptions();
 
   var opts = '';
   state.books.forEach(function(b, i){
@@ -2946,6 +3179,9 @@ function collectCfg(){
     // 模型级聊天预设：默认关闭；开启后绑定的预设优先于聊天预设面板
     o.AllowChatPreset = !!d.allowCp;
     if(d.cp && d.cp.trim()){ o.ChatPreset = d.cp.trim(); }
+    // 模型级世界书：默认关闭；开启后绑定的世界书列表优先于世界书面板
+    o.AllowWorldBook = !!d.allowWb;
+    if(d.wbs && d.wbs.length){ o.WorldBooks = d.wbs.slice(); }
     // 模型级图片质量：留空=跟随全局；custom 档位带上自定义百分比（夹取 1-100）
     if(d.vq && d.vq.trim()){
       var vqo = { Quality: d.vq.trim() };
@@ -3138,7 +3374,7 @@ function collectCfg(){
     RequestPromptReplace: rules,
     ChatPreset: {
       Enable: $('CpEnable').checked,
-      Active: (state.cpSel >= 0 && state.presets[state.cpSel]) ? (state.presets[state.cpSel].name || '').trim() : '',
+      Active: state.cpDefault || '',
       Presets: presets
     },
     WorldBook: {

@@ -227,7 +227,12 @@ func TestCollectWorldBookEntriesMaxTokens(t *testing.T) {
 
 func TestApplyWorldBookOpenAIMessages(t *testing.T) {
 	old := cfg.WorldBook
-	defer func() { cfg.WorldBook = old }()
+	oldDetails := cfg.ModelDetailedSettings
+	defer func() {
+		cfg.WorldBook = old
+		cfg.ModelDetailedSettings = oldDetails
+	}()
+	cfg.ModelDetailedSettings = map[string]ModelDetailedSetting{"m": {AllowWorldBook: true}}
 
 	cfg.WorldBook = WorldBookConfig{
 		Enable:    true,
@@ -246,7 +251,7 @@ func TestApplyWorldBookOpenAIMessages(t *testing.T) {
 	cfg.WorldBook.Books[0].Entries[2].Keys = []string{"nonexistent"}
 
 	body := []byte(`{"model":"m","messages":[{"role":"system","content":"SYSTEM"},{"role":"user","content":"tell me about the Dragon"}]}`)
-	out, changed := applyWorldBook(body, "/v1/chat/completions")
+	out, changed := applyWorldBook(body, "/v1/chat/completions", "m")
 	if !changed {
 		t.Fatal("expected world book to modify request")
 	}
@@ -268,7 +273,12 @@ func TestApplyWorldBookOpenAIMessages(t *testing.T) {
 
 func TestApplyWorldBookScanDepthLimits(t *testing.T) {
 	old := cfg.WorldBook
-	defer func() { cfg.WorldBook = old }()
+	oldDetails := cfg.ModelDetailedSettings
+	defer func() {
+		cfg.WorldBook = old
+		cfg.ModelDetailedSettings = oldDetails
+	}()
+	cfg.ModelDetailedSettings = map[string]ModelDetailedSetting{"m": {AllowWorldBook: true}}
 
 	cfg.WorldBook = WorldBookConfig{
 		Enable:    true,
@@ -283,14 +293,19 @@ func TestApplyWorldBookScanDepthLimits(t *testing.T) {
 	}
 	// 关键词只出现在较早的消息中，扫描深度 1 不应命中
 	body := []byte(`{"messages":[{"role":"user","content":"dragon"},{"role":"assistant","content":"ok"},{"role":"user","content":"hello"}]}`)
-	if out, changed := applyWorldBook(body, "/v1/chat/completions"); changed {
+	if out, changed := applyWorldBook(body, "/v1/chat/completions", "m"); changed {
 		t.Fatalf("expected no change, got %s", out)
 	}
 }
 
 func TestApplyWorldBookDepthAndAnthropic(t *testing.T) {
 	old := cfg.WorldBook
-	defer func() { cfg.WorldBook = old }()
+	oldDetails := cfg.ModelDetailedSettings
+	defer func() {
+		cfg.WorldBook = old
+		cfg.ModelDetailedSettings = oldDetails
+	}()
+	cfg.ModelDetailedSettings = map[string]ModelDetailedSetting{"m": {AllowWorldBook: true}}
 
 	cfg.WorldBook = WorldBookConfig{
 		Enable:    true,
@@ -306,7 +321,7 @@ func TestApplyWorldBookDepthAndAnthropic(t *testing.T) {
 
 	// OpenAI: depth=1 → 插到最后一条消息之前
 	body := []byte(`{"messages":[{"role":"user","content":"dragon"},{"role":"assistant","content":"reply"}]}`)
-	out, changed := applyWorldBook(body, "/v1/chat/completions")
+	out, changed := applyWorldBook(body, "/v1/chat/completions", "m")
 	if !changed {
 		t.Fatal("expected change")
 	}
@@ -326,7 +341,7 @@ func TestApplyWorldBookDepthAndAnthropic(t *testing.T) {
 
 	// Anthropic: system 条目合并进顶层 system
 	abody := []byte(`{"model":"claude","system":"BASE","messages":[{"role":"user","content":"dragon"}]}`)
-	aout, achanged := applyWorldBook(abody, "/v1/messages")
+	aout, achanged := applyWorldBook(abody, "/v1/messages", "m")
 	if !achanged {
 		t.Fatal("expected anthropic change")
 	}
@@ -341,7 +356,7 @@ func TestApplyWorldBookDepthAndAnthropic(t *testing.T) {
 
 	// Ollama prompt
 	pbody := []byte(`{"prompt":"CURRENT dragon"}`)
-	pout, pchanged := applyWorldBook(pbody, "/api/generate")
+	pout, pchanged := applyWorldBook(pbody, "/api/generate", "m")
 	if !pchanged {
 		t.Fatal("expected prompt change")
 	}
@@ -356,7 +371,12 @@ func TestApplyWorldBookDepthAndAnthropic(t *testing.T) {
 
 func TestApplyWorldBookDisabled(t *testing.T) {
 	old := cfg.WorldBook
-	defer func() { cfg.WorldBook = old }()
+	oldDetails := cfg.ModelDetailedSettings
+	defer func() {
+		cfg.WorldBook = old
+		cfg.ModelDetailedSettings = oldDetails
+	}()
+	cfg.ModelDetailedSettings = map[string]ModelDetailedSetting{"m": {AllowWorldBook: true}}
 
 	cfg.WorldBook = WorldBookConfig{
 		Enable: false,
@@ -369,7 +389,67 @@ func TestApplyWorldBookDisabled(t *testing.T) {
 		}},
 	}
 	body := []byte(`{"messages":[{"role":"user","content":"hello"}]}`)
-	if out, changed := applyWorldBook(body, "/v1/chat/completions"); changed {
+	if out, changed := applyWorldBook(body, "/v1/chat/completions", "m"); changed {
 		t.Fatalf("disabled world book should not modify request: %s", out)
+	}
+}
+
+func TestWorldBooksForModelGateAndBindingPriority(t *testing.T) {
+	oldWB, oldDetails := cfg.WorldBook, cfg.ModelDetailedSettings
+	defer func() {
+		cfg.WorldBook = oldWB
+		cfg.ModelDetailedSettings = oldDetails
+	}()
+
+	if got, want := normalizeBoundWorldBooks([]string{" a ", "", "b", "a"}), []string{"a", "b"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("normalizeBoundWorldBooks = %#v, want %#v", got, want)
+	}
+
+	cfg.WorldBook = WorldBookConfig{
+		Enable: true,
+		Books: []WorldBook{
+			{Name: "panel", Enable: true, Entries: []WorldBookEntry{{Enable: true, Constant: true, Content: "PANEL"}}},
+			{Name: "bound", Enable: false, Entries: []WorldBookEntry{{Enable: true, Constant: true, Content: "BOUND"}}},
+			{Name: "bound2", Enable: true, Entries: []WorldBookEntry{{Enable: true, Constant: true, Content: "BOUND2"}}},
+		},
+	}
+	cfg.ModelDetailedSettings = map[string]ModelDetailedSetting{
+		"off":     {AllowWorldBook: false, WorldBooks: []string{"bound"}},
+		"on":      {AllowWorldBook: true},
+		"bound":   {AllowWorldBook: true, WorldBooks: []string{"bound", "bound2"}},
+		"missing": {AllowWorldBook: true, WorldBooks: []string{"not-exist"}},
+	}
+
+	names := func(model string) []string {
+		var got []string
+		for _, b := range worldBooksForModel(model) {
+			got = append(got, b.Name)
+		}
+		return got
+	}
+
+	if got := names("off"); len(got) != 0 {
+		t.Fatalf("allow=false model must not use world books, got %v", got)
+	}
+	if got := names("unconfigured"); len(got) != 0 {
+		t.Fatalf("unconfigured model (default allow=false) must not use world books, got %v", got)
+	}
+	if got, want := names("on"), []string{"panel", "bound2"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("allowed unbound model should use panel enabled books: got %v, want %v", got, want)
+	}
+	if got, want := names("bound"), []string{"bound", "bound2"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("bound model should use bound books over panel: got %v, want %v", got, want)
+	}
+	if got, want := names("missing"), []string{"panel", "bound2"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("missing bound books should fall back to panel: got %v, want %v", got, want)
+	}
+
+	// 面板总开关关闭：未绑定模型回退面板无结果，绑定模型仍优先生效
+	cfg.WorldBook.Enable = false
+	if got := names("on"); len(got) != 0 {
+		t.Fatalf("panel disabled: unbound model should not use world books, got %v", got)
+	}
+	if got, want := names("bound"), []string{"bound", "bound2"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("panel disabled: model binding should still win, got %v, want %v", got, want)
 	}
 }
