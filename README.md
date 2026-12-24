@@ -599,6 +599,7 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
                      Position: start=最前 · before_history=聊天历史之前 · after_history=聊天历史之后 · depth=聊天内深度(从末尾往前数) · prefill=预填充
                      Merge: true=合并到相邻同角色消息(prefill 合并到末尾 assistant),false=新建一条消息
                      Content 占位符: {{model}} {{date}} {{time}} {{datetime}} {{last_user}}
+                                    {{context_length}} {{max_output_tokens}} {{capabilities}} {{vision}}
  ▼ WorldBook       : 世界书(类似 SillyTavern 的 World Info / Lorebook),按聊天历史关键词触发条目并注入
                      格式: {Enable: 总开关, ScanDepth: 扫描最近N条消息(默认4), MaxTokens: 触发内容token预算(0=不限), Recursion: 递归触发, Books: [{Enable, Name, Entries: [...]}]}
                      Entry: {Enable, Name, Keys, SecondaryKeys, Selective, SelectiveLogic(0=AND ANY/1=NOT ALL/2=NOT ANY/3=AND ALL), Constant, Content, Role, Position, Depth, Order, Probability, CaseSensitive, MatchWholeWords, Group, ExcludeRecursion}
@@ -1011,6 +1012,12 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
 | `{{time}}` | 当前时间 `HH:MM:SS` |
 | `{{datetime}}` | 当前日期时间 `YYYY-MM-DD HH:MM:SS` |
 | `{{last_user}}` | 最后一条 `user` 消息的文本内容（多模态消息取 text 块） |
+| `{{context_length}}` | 当前模型的上下文窗口长度（来自上游 `/v1/models` 元数据或 `ModelDetailedSettings` 手动配置，缺省 `DefaultContextLength`） |
+| `{{max_output_tokens}}` | 当前模型单次最大输出 tokens（同上，缺省 `DefaultMaxOutputTokens`） |
+| `{{capabilities}}` | 当前模型能力列表（逗号分隔；取模型 `Capabilities`，否则全局 `Capabilities`，都没有时为 `无`） |
+| `{{vision}}` | 视觉能力说明：配置了视觉代理 → 由代理模型识别；`Capabilities` 含 `vision` → 原生支持；否则 → 不支持视觉 |
+
+> 占位符统一使用双花括号 `{{name}}`（与酒馆宏写法一致）；单花括号 `{name}` 不会替换，避免误伤预设内容里的代码/JSON 等自由文本。
 
 #### 协议兼容
 
@@ -1094,7 +1101,7 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
 | `Selective` | bool | 是否启用次要关键词判定（未填次要关键词时主关键词命中即可） |
 | `SelectiveLogic` | int | 次要关键词逻辑：`0`=AND ANY（任一命中）/ `1`=NOT ALL（并非全部命中）/ `2`=NOT ANY（没有任何命中）/ `3`=AND ALL（全部命中） |
 | `Constant` | bool | 常驻条目：始终触发，不检查关键词（概率仍生效） |
-| `Content` | string | 注入内容，支持与聊天预设相同的占位符（`{{model}}` / `{{date}}` / `{{time}}` / `{{datetime}}` / `{{last_user}}`） |
+| `Content` | string | 注入内容，支持与聊天预设相同的占位符（`{{model}}` / `{{date}}` / `{{time}}` / `{{datetime}}` / `{{last_user}}` / `{{context_length}}` / `{{max_output_tokens}}` / `{{capabilities}}` / `{{vision}}`） |
 | `Role` | string | 注入角色：`system` / `user` / `assistant`（默认 `system`） |
 | `Position` | string | 位置：`start` / `before_history`（默认）/ `after_history` / `depth`，含义与聊天预设位置一致 |
 | `Depth` | int | `Position=depth` 时的深度：`0`=最后一条之后，`1`=最后一条之前，依次类推 |

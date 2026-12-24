@@ -60,6 +60,47 @@ func TestApplyChatPresetRelativeHistoryPositions(t *testing.T) {
 	}
 }
 
+func TestRenderChatPresetMacrosModelPlaceholders(t *testing.T) {
+	oldCaps, oldDetails := cfg.Capabilities, cfg.ModelDetailedSettings
+	oldCache, oldInit := modelMetaCache, modelMetaCacheInit
+	defer func() {
+		cfg.Capabilities = oldCaps
+		cfg.ModelDetailedSettings = oldDetails
+		modelMetaCache = oldCache
+		modelMetaCacheInit = oldInit
+	}()
+
+	cfg.Capabilities = []string{"tools", "vision"}
+	cfg.ModelDetailedSettings = map[string]ModelDetailedSetting{}
+	modelMetaCache = map[string]upstreamModelMeta{"m1": {ContextLength: 128000, MaxOutputTokens: 8192}}
+	modelMetaCacheInit = true
+
+	got := renderChatPresetMacros(
+		"{{model}}|{{context_length}}|{{max_output_tokens}}|{{capabilities}}|{{vision}}|{{last_user}}",
+		"m1", "hello")
+	want := "m1|128000|8192|tools, vision|视觉为原生支持|hello"
+	if got != want {
+		t.Fatalf("renderChatPresetMacros = %q, want %q", got, want)
+	}
+
+	// 单花括号不参与替换：预设内容可能混有代码/JSON 等自由文本，避免误伤
+	if got, want := renderChatPresetMacros("{model}/{context_length}/{capabilities}/{vision}/{date}", "m1", ""), "{model}/{context_length}/{capabilities}/{vision}/{date}"; got != want {
+		t.Fatalf("single-brace text must stay literal, got %q", got)
+	}
+
+	// 无能力声明时：能力列表显示「无」，视觉说明为「不支持视觉」
+	cfg.Capabilities = nil
+	if got, want := renderChatPresetMacros("{{capabilities}}/{{vision}}", "m1", ""), "无/不支持视觉"; got != want {
+		t.Fatalf("renderChatPresetMacros = %q, want %q", got, want)
+	}
+
+	// 配置了视觉代理时：视觉说明走代理文案
+	cfg.ModelDetailedSettings = map[string]ModelDetailedSetting{"m1": {VisionProxyModel: "gpt-4o"}}
+	if got, want := renderChatPresetMacros("{{vision}}", "m1", ""), "不原生支持视觉，图片将由视觉代理模型 gpt-4o 识别"; got != want {
+		t.Fatalf("renderChatPresetMacros = %q, want %q", got, want)
+	}
+}
+
 func TestApplyChatPresetRelativeHistoryPositionsForGenerate(t *testing.T) {
 	oldPreset := cfg.ChatPreset
 	defer func() { cfg.ChatPreset = oldPreset }()

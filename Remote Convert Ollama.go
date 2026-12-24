@@ -87,7 +87,7 @@ type ChatPresetEntry struct {
 	Enable   bool   `json:"Enable"`          // 是否启用该条目
 	Name     string `json:"Name,omitempty"`  // 条目名称（仅用于页面显示与日志）
 	Role     string `json:"Role"`            // 角色：system / user / assistant（prefill 固定 assistant）
-	Content  string `json:"Content"`         // 内容，支持占位符 {{model}} {{date}} {{time}} {{datetime}} {{last_user}}
+	Content  string `json:"Content"`         // 内容，支持占位符 {{model}} {{date}} {{time}} {{datetime}} {{last_user}} {{context_length}} {{max_output_tokens}} {{capabilities}} {{vision}}
 	Position string `json:"Position"`        // 位置：start=最前 / before_history=聊天历史之前 / after_history=聊天历史之后 / depth=聊天内深度 / prefill=预填充
 	Depth    int    `json:"Depth,omitempty"` // 聊天内深度（Position=depth 时生效：0=最后一条之后，1=最后一条之前，依次类推）
 	Merge    bool   `json:"Merge,omitempty"` // true=合并到相邻同角色消息（prefill 合并到末尾 assistant 消息），false=新建消息
@@ -4269,6 +4269,7 @@ func printConfigHelp() {
 	fmt.Println("                     Depth: Position=depth 时的深度,0=最后一条之后,1=最后一条之前,依次类推")
 	fmt.Println("                     Merge: true=合并到相邻同角色消息(prefill 合并到末尾 assistant),false=新建一条消息")
 	fmt.Println("                     Content 占位符: {{model}} 模型ID · {{date}} 日期 · {{time}} 时间 · {{datetime}} 日期时间 · {{last_user}} 最后一条 user 消息文本")
+	fmt.Println("                                    {{context_length}} 上下文长度 · {{max_output_tokens}} 最大输出 · {{capabilities}} 能力列表 · {{vision}} 视觉说明(原生/代理/不支持)")
 	fmt.Println("                     示例: 预填充条目 {Role: assistant, Position: prefill, Content: \"好的，以下是续写：\"}")
 	fmt.Println("                     工具调用兼容: 请求带 tools/functions 或处于工具轮次(末尾 tool/tool_calls)时自动跳过 prefill,其余条目正常注入")
 	fmt.Println(" ▼ WorldBook       : 世界书(类似 SillyTavern 的 World Info / Lorebook),按聊天历史关键词触发条目并注入")
@@ -10634,14 +10635,37 @@ func extractLastUserText(messages []interface{}) string {
 }
 
 // renderChatPresetMacros 渲染聊天预设内容中的占位符
+// 统一使用双花括号 {{name}}（与既有占位符及酒馆宏写法一致）：预设内容里常混有代码/JSON 等含单花括号的自由文本，
+// 单花括号替换会把它们误伤，因此只认双花括号。
+// 除基础的模型ID/时间/末条用户消息外，还支持模型上下文模板同款的
+// context_length（上下文长度）/ max_output_tokens（最大输出）/ capabilities（能力列表）/ vision（视觉说明）
 func renderChatPresetMacros(text, model, lastUser string) string {
 	now := time.Now()
+	capsList := strings.Join(getModelCapabilities(model), ", ")
+	if capsList == "" {
+		capsList = "无"
+	}
+	// 上下文长度/最大输出依赖上游模型元数据：只在内容真正引用时才去解析，避免无谓的上游 /models 请求
+	var ctxLen, maxOut int64
+	if strings.Contains(text, "{{context_length}}") || strings.Contains(text, "{{max_output_tokens}}") {
+		ctxLen, maxOut = getModelMetaFor(model)
+	}
+	date := now.Format("2006-01-02")
+	clock := now.Format("15:04:05")
+	dateTime := now.Format("2006-01-02 15:04:05")
+	ctxLenStr := fmt.Sprintf("%d", ctxLen)
+	maxOutStr := fmt.Sprintf("%d", maxOut)
+	visionNote := buildVisionNote(model)
 	return strings.NewReplacer(
 		"{{model}}", model,
-		"{{date}}", now.Format("2006-01-02"),
-		"{{time}}", now.Format("15:04:05"),
-		"{{datetime}}", now.Format("2006-01-02 15:04:05"),
+		"{{date}}", date,
+		"{{time}}", clock,
+		"{{datetime}}", dateTime,
 		"{{last_user}}", lastUser,
+		"{{context_length}}", ctxLenStr,
+		"{{max_output_tokens}}", maxOutStr,
+		"{{capabilities}}", capsList,
+		"{{vision}}", visionNote,
 	).Replace(text)
 }
 

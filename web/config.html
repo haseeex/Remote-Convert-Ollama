@@ -107,12 +107,13 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 .cp-dot.cp-pos-after_history{background:#8b949e}
 .cp-dot.cp-pos-depth{background:#d29922}
 .cp-dot.cp-pos-prefill{background:#a371f7}
-/* 世界书：左侧编辑区 + 右侧「已启用 / 未启用」两面板（下拉框无法一眼看出哪些启用了） */
-.wb-layout{display:flex;gap:14px;align-items:flex-start}
-.wb-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px}
-.wb-side{flex:0 0 clamp(300px,18vw,440px);display:flex;flex-direction:column;gap:14px;position:sticky;top:76px}
-.wb-side>.card>.head{flex-wrap:wrap;row-gap:2px;font-size:13px}
-.wb-side>.card>.head .hint{margin-left:auto;white-space:nowrap}
+/* 双栏布局（世界书 / 聊天预设共用）：中间主区放条目编辑器，右侧粘滞侧栏放选择器、说明与列表 */
+.split-layout{display:flex;gap:14px;align-items:flex-start}
+.split-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px}
+.split-side{flex:0 0 clamp(340px,22vw,500px);display:flex;flex-direction:column;gap:14px;position:sticky;top:76px;max-height:calc(100vh - 160px);overflow-y:auto;overscroll-behavior:contain}
+.split-side>.card{flex-shrink:0}
+.split-side>.card>.head{flex-wrap:wrap;row-gap:2px;font-size:13px}
+.split-side>.card>.head .hint{margin-left:auto;white-space:normal}
 .wb-list{display:flex;flex-direction:column;gap:6px}
 .wb-list-empty{font-size:12px;color:var(--muted);padding:4px 2px}
 .wb-list-item{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);font-size:12.5px;cursor:pointer;transition:.15s;user-select:none}
@@ -125,9 +126,9 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
 .wb-list-count{font-size:11px;color:var(--muted);white-space:nowrap;font-family:Consolas,monospace}
 .wb-list-act{flex-shrink:0;font-size:11px;line-height:1.5;padding:1px 8px;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;transition:.15s}
 .wb-list-act:hover{border-color:var(--accent);color:var(--text)}
-@media(max-width:1150px){.wb-side{flex-basis:250px}}
-@media(max-width:900px){.wb-layout{flex-direction:column}.wb-side{width:100%;flex-basis:auto;position:static;flex-direction:row;gap:14px}.wb-side>.card{flex:1;min-width:0}}
-@media(max-width:640px){.wb-side{flex-direction:column}}
+@media(max-width:1150px){.split-side{flex-basis:300px}}
+@media(max-width:900px){.split-layout{flex-direction:column}.split-side{width:100%;flex-basis:auto;position:static;flex-direction:row;flex-wrap:wrap;gap:14px;max-height:none;overflow:visible}.split-side>.card{flex:1 1 320px;min-width:0}}
+@media(max-width:640px){.split-side{flex-direction:column}}
 @media(max-width:680px){.grid2,.grid3{grid-template-columns:1fr}}
 @media(max-width:760px){.layout{flex-direction:column}.tabs{width:100%;flex-direction:row;overflow-x:auto;position:static;padding-bottom:4px}.tab-item{white-space:nowrap}}
 .switch{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
@@ -608,6 +609,17 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
     </div>
 
     <div class="panel" id="tab-presets">
+      <div class="split-layout">
+      <div class="split-main">
+      <div class="card">
+        <div class="head" data-i18n="cpEntriesTitle">📝 预设条目 <span class="hint" data-i18n="cpEntriesHint">仅显示当前预设的条目，可调整顺序</span></div>
+        <div class="body">
+          <div id="presetList"></div>
+          <div><button class="btn small" onclick="addPresetEntry()" data-i18n="btnAddEntry">＋ 添加条目</button></div>
+        </div>
+      </div>
+      </div>
+      <div class="split-side">
       <div class="card">
         <div class="head" data-i18n="presetsTitle">🎭 聊天预设 ChatPreset <span class="hint" data-i18n="presetsHint">类似 SillyTavern 的提示词预设：向客户端请求注入消息、预填充等，保存后立即生效</span></div>
         <div class="body">
@@ -632,6 +644,10 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
               <span class="cp-chip"><code>{{time}}</code><span data-i18n="cpMacroTime">时间</span></span>
               <span class="cp-chip"><code>{{datetime}}</code><span data-i18n="cpMacroDatetime">日期时间</span></span>
               <span class="cp-chip"><code>{{last_user}}</code><span data-i18n="cpMacroLastUser">最后一条 user 消息文本</span></span>
+              <span class="cp-chip"><code>{{context_length}}</code><span data-i18n="cpMacroContextLength">上下文长度</span></span>
+              <span class="cp-chip"><code>{{max_output_tokens}}</code><span data-i18n="cpMacroMaxOutputTokens">最大输出</span></span>
+              <span class="cp-chip"><code>{{capabilities}}</code><span data-i18n="cpMacroCapabilities">能力列表</span></span>
+              <span class="cp-chip"><code>{{vision}}</code><span data-i18n="cpMacroVision">视觉说明（原生/代理/不支持）</span></span>
             </div>
             <div class="cp-help-row">
               <span class="cp-help-k" data-i18n="cpHelpPos">位置（底部色条）</span>
@@ -650,27 +666,29 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
           </div>
         </div>
       </div>
-      <div class="card">
-        <div class="head" data-i18n="cpEntriesTitle">📝 预设条目 <span class="hint" data-i18n="cpEntriesHint">仅显示当前预设的条目，可调整顺序</span></div>
-        <div class="body">
-          <div id="presetList"></div>
-          <div><button class="btn small" onclick="addPresetEntry()" data-i18n="btnAddEntry">＋ 添加条目</button></div>
-        </div>
+      </div>
       </div>
     </div>
 
     <div class="panel" id="tab-worldbook">
-      <div class="wb-layout">
-      <div class="wb-main">
+      <div class="split-layout">
+      <div class="split-main">
+      <div class="card">
+        <div class="head" data-i18n="wbEntriesTitle">📚 世界书条目 <span class="hint" data-i18n="wbEntriesHint">仅显示当前世界书的条目，可调整顺序</span></div>
+        <div class="body">
+          <div id="wbEntryList"></div>
+          <div><button class="btn small" onclick="addWbEntry()" data-i18n="btnAddWbEntry">＋ 添加条目</button></div>
+        </div>
+      </div>
+      </div>
+      <div class="split-side">
       <div class="card">
         <div class="head" data-i18n="wbTitle">📖 世界书 WorldBook <span class="hint" data-i18n="wbHint">类似 SillyTavern 的 World Info / Lorebook：聊天历史命中关键词时自动注入条目内容，保存后立即生效</span></div>
         <div class="body">
           <div class="row"><label class="switch"><input type="checkbox" id="WbEnable"><span class="track"></span><span class="lbl" data-i18n="wbEnable">启用世界书（所有勾选「启用当前世界书」的世界书同时生效）</span></label></div>
-          <div class="grid3">
-            <div class="row"><label data-i18n="wbScanDepth">扫描深度 ScanDepth（最近 N 条消息，默认 4，上限 50）</label><input type="number" id="WbScanDepth" min="1" max="50" placeholder="4"></div>
-            <div class="row"><label data-i18n="wbMaxTokens">Token 预算 MaxTokens（0=不限制）</label><input type="number" id="WbMaxTokens" min="0" placeholder="0"></div>
-            <div class="row"><label class="switch"><input type="checkbox" id="WbRecursion"><span class="track"></span><span class="lbl" data-i18n="wbRecursion">递归触发（已触发条目的内容可再触发其它条目）</span></label></div>
-          </div>
+          <div class="row"><label data-i18n="wbScanDepth">扫描深度 ScanDepth（最近 N 条消息，默认 4，上限 50）</label><input type="number" id="WbScanDepth" min="1" max="50" placeholder="4"></div>
+          <div class="row"><label data-i18n="wbMaxTokens">Token 预算 MaxTokens（0=不限制）</label><input type="number" id="WbMaxTokens" min="0" placeholder="0"></div>
+          <div class="row"><label class="switch"><input type="checkbox" id="WbRecursion"><span class="track"></span><span class="lbl" data-i18n="wbRecursion">递归触发（已触发条目的内容可再触发其它条目）</span></label></div>
           <div class="row">
             <label data-i18n="wbBook">当前世界书（仅编辑选中的世界书）</label>
             <div class="cp-bar">
@@ -707,22 +725,13 @@ textarea{min-height:56px;resize:vertical;font-family:Consolas,monospace;font-siz
         </div>
       </div>
       <div class="card">
-        <div class="head" data-i18n="wbEntriesTitle">📚 世界书条目 <span class="hint" data-i18n="wbEntriesHint">仅显示当前世界书的条目，可调整顺序</span></div>
-        <div class="body">
-          <div id="wbEntryList"></div>
-          <div><button class="btn small" onclick="addWbEntry()" data-i18n="btnAddWbEntry">＋ 添加条目</button></div>
-        </div>
+        <div class="head" data-i18n="wbEnabledTitle">✅ 已启用的世界书 <span class="hint" data-i18n="wbEnabledHint">点击名称切换编辑</span></div>
+        <div class="body"><div id="wbEnabledList" class="wb-list"></div></div>
       </div>
+      <div class="card">
+        <div class="head" data-i18n="wbDisabledTitle">⛔ 未启用的世界书 <span class="hint" data-i18n="wbDisabledHint">不会参与触发</span></div>
+        <div class="body"><div id="wbDisabledList" class="wb-list"></div></div>
       </div>
-      <div class="wb-side">
-        <div class="card">
-          <div class="head" data-i18n="wbEnabledTitle">✅ 已启用的世界书 <span class="hint" data-i18n="wbEnabledHint">点击名称切换编辑</span></div>
-          <div class="body"><div id="wbEnabledList" class="wb-list"></div></div>
-        </div>
-        <div class="card">
-          <div class="head" data-i18n="wbDisabledTitle">⛔ 未启用的世界书 <span class="hint" data-i18n="wbDisabledHint">不会参与触发</span></div>
-          <div class="body"><div id="wbDisabledList" class="wb-list"></div></div>
-        </div>
       </div>
       </div>
     </div>
@@ -926,6 +935,7 @@ var I18N = {
     cpEnable: '启用聊天预设（仅当前激活预设生效）', cpActive: '当前预设（保存后作为激活预设生效）',
     cpHelpMacros: '占位符', cpHelpPos: '位置（底部色条）', cpHelpRole: '角色（左侧色条）',
     cpMacroModel: '模型ID', cpMacroDate: '日期', cpMacroTime: '时间', cpMacroDatetime: '日期时间', cpMacroLastUser: '最后一条 user 消息文本',
+    cpMacroContextLength: '上下文长度', cpMacroMaxOutputTokens: '最大输出', cpMacroCapabilities: '能力列表', cpMacroVision: '视觉说明（原生/代理/不支持）',
     cpLegendStart: '最前 — 插到 messages 开头', cpLegendBeforeHistory: '聊天历史之前 — 位于前置 system 消息之后', cpLegendAfterHistory: '聊天历史之后 — 追加到原始消息末尾',
     cpLegendDepth: '聊天内深度 — depth 从末尾往前数（0=最后一条之后）', cpLegendPrefill: '预填充 — 末尾 assistant 消息，模型接着续写（带 tools 的请求自动跳过）',
     cpEntriesTitle: '📝 预设条目', cpEntriesHint: '仅显示当前预设的条目，可调整顺序',
@@ -1123,6 +1133,7 @@ var I18N = {
     cpEnable: 'Enable chat presets (only the active preset applies)', cpActive: 'Current preset (becomes active on save)',
     cpHelpMacros: 'Placeholders', cpHelpPos: 'Position (bottom stripe)', cpHelpRole: 'Role (left stripe)',
     cpMacroModel: 'model ID', cpMacroDate: 'date', cpMacroTime: 'time', cpMacroDatetime: 'datetime', cpMacroLastUser: 'last user message text',
+    cpMacroContextLength: 'context length', cpMacroMaxOutputTokens: 'max output tokens', cpMacroCapabilities: 'capabilities list', cpMacroVision: 'vision note (native/proxy/unsupported)',
     cpLegendStart: 'Top — start of messages', cpLegendBeforeHistory: 'Before Chat History — after leading system messages', cpLegendAfterHistory: 'After Chat History — append after the original messages',
     cpLegendDepth: 'In-chat depth — count back from the end (0 = after last message)', cpLegendPrefill: 'Prefill — trailing assistant message the model continues from (skipped on tool requests)',
     cpEntriesTitle: '📝 Preset Entries', cpEntriesHint: 'Shows entries of the current preset only; order can be adjusted',
