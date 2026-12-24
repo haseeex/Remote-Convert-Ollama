@@ -120,10 +120,10 @@
 - **自动获取模型列表**：启动时显示上游所有可用模型及其别名映射、上下文长度、最大输出
 - **流式策略**：支持 `preserve` / `force_stream` / `force_close` 三种模式灵活切换
 - **日志分级**：可分别控制请求头(`Log_Headers`)、请求体(`Log_Body`)、响应内容(`Log_Responses`)的日志打印
-- **模型详细设置**：`ModelDetailedSettings` 支持为每个模型单独指定上下文长度、最大输出 Token 和能力列表；模型名/视觉代理模型输入框支持从上游 `/v1/models` 拉取列表后**可搜索下拉选择**（自定义浮层，同时保留手动输入）
+- **模型详细设置**：`ModelDetailedSettings` 支持为每个模型单独指定上下文长度、最大输出 Token 和能力列表；模型名/视觉代理模型输入框支持从上游 `/v1/models` 拉取列表后**可搜索下拉选择**（自定义浮层，同时保留手动输入）；模型级 `AllowChatPreset` 开关（默认关闭）与 `ChatPreset` 绑定字段控制该模型是否/使用哪个聊天预设（优先级：模型绑定 > 聊天预设面板）
 - **视觉代理模型**：`VisionProxyModel` 为主模型指定视觉代理，图片请求自动识别后合并文本，识别结果本地缓存防重复消耗 token
 - **客户端请求提示词原文替换**：`RequestPromptReplace` 支持自动替换客户端请求消息中的提示词原文，实现 Copilot 自有提示词篡改等高级玩法
-- **聊天预设（ChatPreset）**：类似 SillyTavern 的提示词管理器，按预设向客户端请求注入 system/user/assistant 条目，支持位置/深度插入、占位符宏与 **assistant 预填充（prefill）**，多预设可切换激活，并支持**一键导入酒馆预设 JSON**
+- **聊天预设（ChatPreset）**：类似 SillyTavern 的提示词管理器，按预设向客户端请求注入 system/user/assistant 条目，支持位置/深度插入、占位符宏与 **assistant 预填充（prefill）**，多预设可切换激活，并支持**一键导入酒馆预设 JSON**；支持按模型开启 `AllowChatPreset`（默认关闭）并绑定指定预设（优先级：模型绑定 > 聊天预设面板）
 - **世界书（WorldBook）**：类似 SillyTavern 的 World Info / Lorebook，按聊天历史关键词（或常驻）触发条目并注入请求，支持主/次关键词与四种选择逻辑、触发概率、大小写/整词匹配、位置/深度/排序、互斥分组、递归触发与 Token 预算，支持**一键导入酒馆世界书 JSON（含角色卡 character_book）**
 - **模型上下文注入**：`ModelContextPrompt` 在对话时自动把当前模型信息（模型ID/上下文长度/最大输出/能力/视觉说明）注入提示词，让 AI 自我认知，更合理地规划思考与输出长度
 - **末日循环保护**：`DoomLoopProtection` 检测上游内容重复（相邻块/全文尾部/跨请求复读）并熔断，防止客户端陷入重试死循环
@@ -355,7 +355,9 @@ go build -o "Remote Convert Ollama.exe" "Remote Convert Ollama.go"
 - 手动覆盖上游 API 返回的模型上下文长度、最大输出 Token 数和能力列表
 - 当上游 API 不返回元数据或返回的值不准确时非常有用
 - `Capabilities` 字段可选（`omitempty`），当有定义时优先使用此处的配置，否则使用全局 `Capabilities`
-- 示例：`{"gpt-4o": {"ContextLength": 128000, "MaxOutputTokens": 16384, "Capabilities": ["tools", "vision"]}}`
+- `AllowChatPreset`（bool，默认 `false`）：是否允许该模型使用聊天预设；关闭时该模型不会使用任何聊天预设（模型绑定与聊天预设面板均不生效）
+- `ChatPreset`（string，可选）：模型绑定的聊天预设名；需 `AllowChatPreset=true` 才生效，**优先级：模型绑定 > 聊天预设面板**。留空或绑定的预设不存在时回退到聊天预设面板当前激活预设
+- 示例：`{"gpt-4o": {"ContextLength": 128000, "MaxOutputTokens": 16384, "Capabilities": ["tools", "vision"], "AllowChatPreset": true, "ChatPreset": "默认预设"}}`
 
 **`VisionProxyModel` 视觉代理模型说明**：
 
@@ -480,7 +482,7 @@ go build -o "Remote Convert Ollama.exe" "Remote Convert Ollama.go"
 | 🚨**末日循环保护**     | 可视化配置`DoomLoopProtection`（总开关 + 去重/复读检测/熔断阈值/警告提示词，分级置灰联动）                                                     |
 | 📡**实时请求**         | 实时查看每一笔请求（SSE 推送 + 手动刷新），展开查看原始请求体/转发上游请求体/响应体，自动标记触发的保护，可暂停/清空/隐藏探活请求              |
 | 🔖**模型别名**         | 可视化增删`ModelAlias` 映射                                                                                                                    |
-| 📐**模型详细设置**     | 可视化增删`ModelDetailedSettings`（上下文长度、最大输出、能力、视觉代理模型与提示词）；顶部「🔄 获取模型列表」可拉取上游模型供下拉选择 |
+| 📐**模型详细设置**     | 可视化增删`ModelDetailedSettings`（上下文长度、最大输出、能力、视觉代理模型与提示词、允许使用聊天预设开关 + 绑定聊天预设）；顶部「🔄 获取模型列表」可拉取上游模型供下拉选择 |
 | ✂️**客户端请求提示词原文替换** | 可视化增删`RequestPromptReplace` 规则（仅替换原文，不改变消息结构）                                                                     |
 | 🎭**聊天预设**         | 可视化配置`ChatPreset`：下拉框管理预设（新建/复制/删除/重命名，仅编辑当前预设的条目），条目支持角色/位置/深度/合并/占位符与 assistant 预填充；📥 导入酒馆预设 JSON |
 | 📖**世界书**           | 可视化配置`WorldBook`：下拉框管理世界书（新建/复制/删除/重命名/启用），右侧「✅ 已启用 / ⛔ 未启用」两面板一目了然（点击名称切换编辑、一键启用/停用）；条目支持主/次关键词、常驻、选择逻辑、概率、大小写/整词、角色/位置/深度/排序、互斥分组、递归排除；📥 导入酒馆世界书 JSON |
@@ -585,8 +587,10 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
  ▼ OPENAI_KEY      : 上游 API 密钥 (必填，自动加密存储)
  ▼ ModelAlias      : 模型别名映射 {上游模型ID: 显示名称}
  ▼ ModelDetailedSettings : 模型详细设置,覆盖上游自动获取的值
-                     格式: {上游模型ID: {ContextLength, MaxOutputTokens, Capabilities}, ...}
+                     格式: {上游模型ID: {ContextLength, MaxOutputTokens, Capabilities, AllowChatPreset, ChatPreset}, ...}
                      当 Capabilities 有定义时,优先使用此处的配置,否则使用全局 Capabilities
+                     AllowChatPreset: 是否允许该模型使用聊天预设(默认 false=不使用任何聊天预设)
+                     ChatPreset: 模型绑定的聊天预设名(需 AllowChatPreset=true;优先级:模型绑定 > 聊天预设面板;留空=使用面板当前激活预设)
  ▼ RequestPromptReplace: 客户端请求提示词原文替换规则,自动替换客户端请求中的指定文本
                      格式: {规则名称: {enable, mode, role, index, prompt, replace}}
                      优先级:
@@ -748,6 +752,8 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
 - **能力列表** (Capabilities) — 可选，当有定义时优先于此配置覆盖全局 `Capabilities`
 - **视觉代理模型** (VisionProxyModel) — 主模型不支持图片时，指定一个支持视觉的上游模型 ID，收到图片请求时先用它识别图片，再把识别文本合并进主模型请求
 - **视觉代理提示词** (VisionProxyPrompt) — 自定义视觉代理的识别提示词（留空=默认提示词）
+- **允许使用聊天预设** (AllowChatPreset) — 模型级开关，**默认关闭**；关闭时该模型不会使用任何聊天预设（即使聊天预设面板已启用也不生效）
+- **绑定聊天预设** (ChatPreset) — 模型绑定的聊天预设名；开启 `AllowChatPreset` 后生效，**优先级：模型绑定 > 聊天预设面板**。未绑定或绑定的预设不存在时回退到聊天预设面板当前激活预设
 - 识别结果按「图片内容 + 提示词」哈希缓存到 `vision_cache/` 目录，重复图片直接命中缓存，不浪费 token
 - 适用于上游 API 不返回元数据或返回不准确的场景
 
@@ -980,6 +986,22 @@ VS2026 的 **Bring Your Own Model（BYOM）** 功能**不支持在界面上手�
 ### 🎭 聊天预设（ChatPreset）
 
 `ChatPreset` 类似 [SillyTavern 的提示词管理器](https://sillytavern.wiki/usage/prompts/prompt-manager/)：维护多个命名预设（同一时间只激活一个），每个预设由若干条目组成，转发前按条目向客户端请求的 `messages` 注入内容——适合做**预填充（prefill）**、额外系统指令、历史后指令（Post-History Instructions）等。
+
+#### 模型级开关与绑定
+
+聊天预设按模型生效，相关配置在 `ModelDetailedSettings` 中：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `AllowChatPreset` | bool | 是否允许该模型使用聊天预设，**默认 `false`**。关闭时该模型不会使用任何聊天预设，即使聊天预设面板中已启用也不生效 |
+| `ChatPreset` | string | 模型绑定的聊天预设名（需 `AllowChatPreset=true`）；留空=未绑定 |
+
+生效优先级：**模型绑定 > 聊天预设面板**。开启 `AllowChatPreset` 后：
+
+1. 模型绑定了预设（且该预设存在）→ 使用绑定预设（不受面板总开关与激活项影响）
+2. 未绑定，或绑定的预设不存在 → 使用聊天预设面板中激活的预设（面板 `Enable=false` 时不生效）
+
+未在 `ModelDetailedSettings` 中配置的模型默认 `AllowChatPreset=false`，不使用任何聊天预设。
 
 #### 条目字段
 

@@ -986,6 +986,9 @@ var I18N = {
     lblVisionProxyPrompt: '视觉代理提示词 VisionProxyPrompt（留空=默认提示词）', visionProxyPh: '请仔细查看这张图片，用简体中文详细描述图片中的全部内容...',
     lblGifNormalizeShort: '主模型 GIF 转换（留空=全局）', gifFollowGlobal: '跟随全局（默认）', gifOn: '开启 · 转 PNG 首帧', gifOff: '关闭 · 原样转发',
     lblVqShort: '图片质量（留空=全局）', vqDefault: '跟随全局（默认）',
+    lblAllowChatPreset: '允许使用聊天预设（默认关闭；关闭时该模型不使用任何聊天预设，即使聊天预设面板中设置了也不生效）',
+    lblBindChatPreset: '绑定聊天预设（优先级：模型绑定 > 聊天预设面板；留空=使用面板设置）',
+    cpBindFollowPanel: '跟随聊天预设面板（默认）', cpBindMissing: '（预设不存在）',
     lblEnable: '启用', lblRuleName: '规则名', ruleNamePh: '规则名称（唯一）',
     lblMode: '替换模式（互斥，只能选一种）', modeNormal: '📄 普通替换', modeWhole: '📝 匹配整段替换', modeForce: '⚡ 强制替换',
     lblRole: '目标角色 role（留空=任意）', optAny: '任意', lblIndex: '消息索引 index（0=第1条）', indexPh: '留空=按角色',
@@ -1183,6 +1186,9 @@ var I18N = {
     lblVisionProxyPrompt: 'Vision proxy prompt VisionProxyPrompt (empty = default)', visionProxyPh: 'Please look at this image carefully and describe all its contents in detail...',
     lblGifNormalizeShort: 'Main-model GIF conversion (empty = global)', gifFollowGlobal: 'Follow global (default)', gifOn: 'On · convert to PNG first frame', gifOff: 'Off · forward as-is',
     lblVqShort: 'Image quality (empty = global)', vqDefault: 'Follow global (default)',
+    lblAllowChatPreset: 'Allow chat presets (off by default; when off this model uses no chat preset even if the Chat Preset panel enables one)',
+    lblBindChatPreset: 'Bound chat preset (priority: model binding > Chat Preset panel; empty = use the panel)',
+    cpBindFollowPanel: 'Follow Chat Preset panel (default)', cpBindMissing: '(preset not found)',
     lblEnable: 'Enable', lblRuleName: 'Rule name', ruleNamePh: 'Rule name (unique)',
     lblMode: 'Replace mode (mutually exclusive)', modeNormal: '📄 Normal replace', modeWhole: '📝 Whole-match replace', modeForce: '⚡ Force replace',
     lblRole: 'Target role (empty = any)', optAny: 'Any', lblIndex: 'Message index (0 = first)', indexPh: 'empty = by role',
@@ -1814,7 +1820,7 @@ async function loadCfg(notify){
     if(c.ModelDetailedSettings){
       Object.keys(c.ModelDetailedSettings).forEach(function(k){
         var s = c.ModelDetailedSettings[k] || {};
-        state.details.push({ model: k, cl: s.ContextLength || '', mot: s.MaxOutputTokens || '', caps: (s.Capabilities || []).join(', '), vpm: s.VisionProxyModel || '', vpp: s.VisionProxyPrompt || '', vq: (s.VisionImageQuality || {}).Quality || '', vqp: (s.VisionImageQuality || {}).CustomPercent || '', gif: s.GifNormalize === true ? 'on' : (s.GifNormalize === false ? 'off' : '') });
+        state.details.push({ model: k, cl: s.ContextLength || '', mot: s.MaxOutputTokens || '', caps: (s.Capabilities || []).join(', '), vpm: s.VisionProxyModel || '', vpp: s.VisionProxyPrompt || '', vq: (s.VisionImageQuality || {}).Quality || '', vqp: (s.VisionImageQuality || {}).CustomPercent || '', gif: s.GifNormalize === true ? 'on' : (s.GifNormalize === false ? 'off' : ''), allowCp: s.AllowChatPreset === true, cp: s.ChatPreset || '' });
       });
     }
     renderDetails();
@@ -1923,6 +1929,39 @@ function renderAliases(){
   });
 }
 
+// 绑定聊天预设下拉选项：空=跟随聊天预设面板；当前绑定值不在预设库时保留并标注，避免静默丢失
+function detailCpOptions(current){
+  var cur = (current || '').trim();
+  var names = [];
+  var found = false;
+  state.presets.forEach(function(p){
+    var n = (p.name || '').trim();
+    if(!n || names.indexOf(n) >= 0){ return; }
+    names.push(n);
+    if(n === cur){ found = true; }
+  });
+  var html = '<option value=""' + (cur === '' ? ' selected' : '') + '>' + esc(t('cpBindFollowPanel')) + '</option>';
+  names.forEach(function(n){
+    html += '<option value="' + esc(n) + '"' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>';
+  });
+  if(cur !== '' && !found){
+    html += '<option value="' + esc(cur) + '" selected>' + esc(cur) + ' ' + esc(t('cpBindMissing')) + '</option>';
+  }
+  return html;
+}
+// 预设面板增删改后仅刷新下拉选项，不重建模型设置卡片
+function refreshDetailCpOptions(){
+  state.details.forEach(function(d, i){
+    var sel = $('detailCp_' + i);
+    if(sel){ sel.innerHTML = detailCpOptions(d.cp); }
+  });
+}
+// 模型开关「允许使用聊天预设」切换时联动绑定下拉可用状态
+function syncDetailCp(i){
+  var sel = $('detailCp_' + i);
+  if(sel){ sel.disabled = !state.details[i].allowCp; }
+}
+
 function renderDetails(){
   var box = $('detailList');
   box.innerHTML = '';
@@ -1964,7 +2003,10 @@ function renderDetails(){
       '<input type="number" min="1" max="100" value="' + esc(d.vqp) + '" placeholder="70" id="vqNum_' + i + '" oninput="state.details[' + i + '].vqp=this.value;syncVqPercent(\'vqNum_' + i + '\',\'vqRange_' + i + '\',\'vqBadge_' + i + '\')">' +
       '<span class="vq-percent-val" id="vqBadge_' + i + '">' + esc(d.vqp || 70) + '%</span>' +
       '</div></div>' +
-      '</div>';
+      '</div>' +
+      '<div class="row"><label class="switch"><input type="checkbox" ' + (d.allowCp ? 'checked' : '') + ' onchange="state.details[' + i + '].allowCp=this.checked;syncDetailCp(' + i + ')"><span class="track"></span><span class="lbl">' + t('lblAllowChatPreset') + '</span></label></div>' +
+      '<div class="row"><label>' + t('lblBindChatPreset') + '</label>' +
+      '<select id="detailCp_' + i + '"' + (d.allowCp ? '' : ' disabled') + ' onchange="state.details[' + i + '].cp=this.value">' + detailCpOptions(d.cp) + '</select></div>';
     box.appendChild(el);
   });
   // 同步快速跳转下拉（模型名/数量变化后立即生效）
@@ -2006,7 +2048,7 @@ function renderRules(){
 }
 
 function addAlias(){ state.aliases.push({ key: '', value: '' }); renderAliases(); }
-function addDetail(){ state.details.push({ model: '', cl: '', mot: '', caps: '', vpm: '', vpp: '', vq: '', vqp: '70' }); renderDetails(); }
+function addDetail(){ state.details.push({ model: '', cl: '', mot: '', caps: '', vpm: '', vpp: '', vq: '', vqp: '70', allowCp: false, cp: '' }); renderDetails(); }
 function addRule(){ state.rules.push({ name: '', enable: true, mode: 'normal', role: '', index: '', prompt: '', replace: '' }); renderRules(); }
 function removeAt(arr, i, render){ arr.splice(i, 1); render(); }
 
@@ -2060,6 +2102,7 @@ function onCpNameInput(){
   if(!p){ return; }
   p.name = $('CpName').value;
   cpSyncSelectLabels();
+  refreshDetailCpOptions();
 }
 function addPreset(){
   state.presets.push({ name: cpNextPresetName(), entries: [] });
@@ -2253,6 +2296,7 @@ function renderPresets(){
     nameInput.disabled = !state.presets.length;
     nameInput.value = state.presets.length ? (state.presets[state.cpSel].name || '') : '';
   }
+  refreshDetailCpOptions();
 
   box.innerHTML = '';
   if(!state.presets.length){
@@ -2899,6 +2943,9 @@ function collectCfg(){
     // 模型级 GIF 转换：留空=跟随全局；on/off=显式覆盖
     if(d.gif === 'on'){ o.GifNormalize = true; }
     else if(d.gif === 'off'){ o.GifNormalize = false; }
+    // 模型级聊天预设：默认关闭；开启后绑定的预设优先于聊天预设面板
+    o.AllowChatPreset = !!d.allowCp;
+    if(d.cp && d.cp.trim()){ o.ChatPreset = d.cp.trim(); }
     // 模型级图片质量：留空=跟随全局；custom 档位带上自定义百分比（夹取 1-100）
     if(d.vq && d.vq.trim()){
       var vqo = { Quality: d.vq.trim() };

@@ -70,6 +70,12 @@ type ModelDetailedSetting struct {
 	// GifNormalize 本模型是否把 GIF 动图转换为 PNG 首帧再转发给主模型（部分上游不接受 GIF）
 	// 三态：nil=跟随全局 Config.GifNormalize（默认关闭）/ true=开启 / false=关闭
 	GifNormalize *bool `json:"GifNormalize,omitempty"`
+	// AllowChatPreset 是否允许该模型使用聊天预设（默认关闭）。
+	// 关闭时该模型不会使用任何聊天预设（模型绑定与聊天预设面板均不生效）。
+	AllowChatPreset bool `json:"AllowChatPreset,omitempty"`
+	// ChatPreset 模型绑定的聊天预设名（空=未绑定，使用聊天预设面板当前激活的预设）。
+	// 仅在 AllowChatPreset=true 时生效；优先级：模型绑定 > 聊天预设面板。
+	ChatPreset string `json:"ChatPreset,omitempty"`
 }
 
 // PromptReplaceRule 定义客户端请求提示词原文替换规则
@@ -211,7 +217,7 @@ func normalizeChatPreset(cp ChatPresetConfig) ChatPresetConfig {
 	return out
 }
 
-// activeChatPreset 返回当前生效的聊天预设；总开关关闭或预设库为空时返回 nil
+// activeChatPreset 返回聊天预设面板中当前生效的聊天预设；总开关关闭或预设库为空时返回 nil
 func activeChatPreset() *ChatPreset {
 	if !cfg.ChatPreset.Enable || len(cfg.ChatPreset.Presets) == 0 {
 		return nil
@@ -225,6 +231,26 @@ func activeChatPreset() *ChatPreset {
 		}
 	}
 	return &cfg.ChatPreset.Presets[0]
+}
+
+// chatPresetForModel 返回指定模型最终生效的聊天预设：
+//  1. 模型未开启「允许使用聊天预设」（默认关闭）→ nil，不使用任何聊天预设
+//  2. 模型绑定的聊天预设存在 → 使用绑定预设（优先级高于聊天预设面板）
+//  3. 未绑定或绑定的预设不存在 → 回退到聊天预设面板当前激活的预设
+func chatPresetForModel(modelID string) *ChatPreset {
+	setting, ok := cfg.ModelDetailedSettings[modelID]
+	if !ok || !setting.AllowChatPreset {
+		return nil
+	}
+	if bound := strings.TrimSpace(setting.ChatPreset); bound != "" {
+		for i := range cfg.ChatPreset.Presets {
+			if cfg.ChatPreset.Presets[i].Name == bound {
+				return &cfg.ChatPreset.Presets[i]
+			}
+		}
+		fmt.Printf("⚠️ 模型 [%s] 绑定的聊天预设 [%s] 不存在，回退到聊天预设面板设置\n", modelID, bound)
+	}
+	return activeChatPreset()
 }
 
 // WorldBookEntry 世界书条目（类似 SillyTavern 的 World Info / Lorebook 条目）
@@ -4237,6 +4263,8 @@ func printConfigHelp() {
 	fmt.Println("                     VisionImageQuality: 本模型图片质量配置(留空=使用全局 VisionImageQuality)")
 	fmt.Println("                       格式: {Quality: 枚举, CustomPercent: 自定义质量百分比}")
 	fmt.Println("                     GifNormalize: 主模型 GIF 转换(本模型) true=转换/false=不转换/缺省跟随全局 GifNormalize")
+	fmt.Println("                     AllowChatPreset: 是否允许该模型使用聊天预设(默认 false=不使用任何聊天预设,模型绑定与聊天预设面板均不生效)")
+	fmt.Println("                     ChatPreset: 模型绑定的聊天预设名(需 AllowChatPreset=true;空=未绑定,使用聊天预设面板当前激活预设;优先级:模型绑定 > 聊天预设面板)")
 	fmt.Println("                     识别结果按图片内容+提示词哈希缓存到 vision_cache/ 目录,重复图片直接命中缓存,不浪费 token")
 	fmt.Println("                     示例: {\"gpt-4o\": {\"ContextLength\": 128000, \"MaxOutputTokens\": 16384}}")
 	fmt.Println("                     示例: {\"deepseek-chat\": {\"VisionProxyModel\": \"gpt-4o\", \"VisionProxyPrompt\": \"请描述图片内容\"}}")
@@ -6200,13 +6228,14 @@ func apiSaveConfig(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	// 规范化模型详细设置里的图片质量配置
+	// 规范化模型详细设置里的图片质量配置与绑定的聊天预设名
 	for m, s := range newCfg.ModelDetailedSettings {
 		if s.VisionImageQuality != nil {
 			svq := normalizeVisionQuality(*s.VisionImageQuality)
 			s.VisionImageQuality = &svq
-			newCfg.ModelDetailedSettings[m] = s
 		}
+		s.ChatPreset = strings.TrimSpace(s.ChatPreset)
+		newCfg.ModelDetailedSettings[m] = s
 	}
 
 	// 处理 WebConfigPassword：空=保持原加密值；明文=自动加密保存；已加密=校验后保存
@@ -10748,13 +10777,14 @@ func chatPresetMergeDesc(e ChatPresetEntry) string {
 	return ""
 }
 
-// applyChatPreset 应用当前激活的聊天预设，对请求体进行消息注入/预填充。
+// applyChatPreset 应用指定模型生效的聊天预设，对请求体进行消息注入/预填充。
+// 模型未开启「允许使用聊天预设」时不生效；开启后优先级：模型绑定 > 聊天预设面板。
 // path 用于识别 Anthropic 协议（/v1/messages*：system 在顶层 system 字段，messages 不能含 system 角色）。
 // 工具调用轮次（带 tools/functions 或末尾为工具结果/tool_calls）自动跳过 assistant 预填充，
 // 避免预填充干扰模型输出结构化 tool_calls，其余条目（system 等）仍正常注入。
 // 返回 (处理后的请求体, 是否发生了修改)
-func applyChatPreset(body []byte, path string) ([]byte, bool) {
-	preset := activeChatPreset()
+func applyChatPreset(body []byte, path, model string) ([]byte, bool) {
+	preset := chatPresetForModel(model)
 	if preset == nil {
 		return body, false
 	}
@@ -11477,10 +11507,11 @@ func logAllRequests(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 聊天预设：类似 SillyTavern 的聊天预设，按当前激活预设向客户端请求注入消息（含 assistant 预填充）。
+	// 聊天预设：类似 SillyTavern 的聊天预设，按模型生效预设向客户端请求注入消息（含 assistant 预填充）。
+	// 模型设置「允许使用聊天预设」默认关闭；开启后优先级：模型绑定 > 聊天预设面板。
 	// 放在上下文注入/复读警告之后、视觉代理之前执行：保证预填充位于 messages 末尾（最后一条 assistant）。
 	// 带 tools / 工具轮次时 applyChatPreset 会自动跳过预填充，只保留其它注入，避免破坏工具调用输出。
-	if newBody, changed := applyChatPreset(body, r.URL.Path); changed {
+	if newBody, changed := applyChatPreset(body, r.URL.Path, curModel.Model); changed {
 		body = newBody
 		if rec != nil {
 			rec.addProtection(rtProtChatPreset)

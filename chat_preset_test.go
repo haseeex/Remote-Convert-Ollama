@@ -22,8 +22,13 @@ func TestNormalizeChatPresetRelativePositionAliases(t *testing.T) {
 
 func TestApplyChatPresetRelativeHistoryPositions(t *testing.T) {
 	oldPreset := cfg.ChatPreset
-	defer func() { cfg.ChatPreset = oldPreset }()
+	oldDetails := cfg.ModelDetailedSettings
+	defer func() {
+		cfg.ChatPreset = oldPreset
+		cfg.ModelDetailedSettings = oldDetails
+	}()
 
+	cfg.ModelDetailedSettings = map[string]ModelDetailedSetting{"m1": {AllowChatPreset: true}}
 	cfg.ChatPreset = ChatPresetConfig{
 		Enable: true,
 		Active: "relative",
@@ -38,7 +43,7 @@ func TestApplyChatPresetRelativeHistoryPositions(t *testing.T) {
 	}
 
 	body := []byte(`{"messages":[{"role":"system","content":"SYSTEM"},{"role":"user","content":"OLD"},{"role":"user","content":"CURRENT"}]}`)
-	out, changed := applyChatPreset(body, "/v1/chat/completions")
+	out, changed := applyChatPreset(body, "/v1/chat/completions", "m1")
 	if !changed {
 		t.Fatal("expected preset to modify request")
 	}
@@ -103,8 +108,13 @@ func TestRenderChatPresetMacrosModelPlaceholders(t *testing.T) {
 
 func TestApplyChatPresetRelativeHistoryPositionsForGenerate(t *testing.T) {
 	oldPreset := cfg.ChatPreset
-	defer func() { cfg.ChatPreset = oldPreset }()
+	oldDetails := cfg.ModelDetailedSettings
+	defer func() {
+		cfg.ChatPreset = oldPreset
+		cfg.ModelDetailedSettings = oldDetails
+	}()
 
+	cfg.ModelDetailedSettings = map[string]ModelDetailedSetting{"m1": {AllowChatPreset: true}}
 	cfg.ChatPreset = ChatPresetConfig{
 		Enable: true,
 		Active: "relative",
@@ -118,7 +128,7 @@ func TestApplyChatPresetRelativeHistoryPositionsForGenerate(t *testing.T) {
 	}
 
 	body := []byte(`{"prompt":"CURRENT"}`)
-	out, changed := applyChatPreset(body, "/api/generate")
+	out, changed := applyChatPreset(body, "/api/generate", "m1")
 	if !changed {
 		t.Fatal("expected preset to modify prompt")
 	}
@@ -128,5 +138,72 @@ func TestApplyChatPresetRelativeHistoryPositionsForGenerate(t *testing.T) {
 	}
 	if got, want := req["prompt"], "BEFORE\n\nCURRENT\n\nAFTER"; got != want {
 		t.Fatalf("prompt = %#v, want %#v", got, want)
+	}
+}
+
+func TestChatPresetForModelGateAndBindingPriority(t *testing.T) {
+	oldPreset, oldDetails := cfg.ChatPreset, cfg.ModelDetailedSettings
+	defer func() {
+		cfg.ChatPreset = oldPreset
+		cfg.ModelDetailedSettings = oldDetails
+	}()
+
+	cfg.ChatPreset = ChatPresetConfig{
+		Enable: true,
+		Active: "panel",
+		Presets: []ChatPreset{
+			{Name: "panel", Entries: []ChatPresetEntry{{Enable: true, Role: "system", Content: "PANEL", Position: "before_history"}}},
+			{Name: "bound", Entries: []ChatPresetEntry{{Enable: true, Role: "system", Content: "BOUND", Position: "before_history"}}},
+		},
+	}
+	cfg.ModelDetailedSettings = map[string]ModelDetailedSetting{
+		"off":     {AllowChatPreset: false, ChatPreset: "bound"},
+		"on":      {AllowChatPreset: true},
+		"bound":   {AllowChatPreset: true, ChatPreset: "bound"},
+		"missing": {AllowChatPreset: true, ChatPreset: "not-exist"},
+	}
+
+	inject := func(model string) string {
+		body := []byte(`{"model":"` + model + `","messages":[{"role":"user","content":"hi"}]}`)
+		out, changed := applyChatPreset(body, "/v1/chat/completions", model)
+		if !changed {
+			return ""
+		}
+		var req struct {
+			Messages []map[string]interface{} `json:"messages"`
+		}
+		if err := json.Unmarshal(out, &req); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		for _, m := range req.Messages {
+			if c, _ := m["content"].(string); c == "PANEL" || c == "BOUND" {
+				return c
+			}
+		}
+		return ""
+	}
+
+	if got := inject("off"); got != "" {
+		t.Fatalf("allow=false model must not use chat preset, got %q", got)
+	}
+	if got := inject("unconfigured"); got != "" {
+		t.Fatalf("unconfigured model (default allow=false) must not use chat preset, got %q", got)
+	}
+	if got := inject("on"); got != "PANEL" {
+		t.Fatalf("allowed unbound model should use panel preset, got %q", got)
+	}
+	if got := inject("bound"); got != "BOUND" {
+		t.Fatalf("bound model should use bound preset over panel, got %q", got)
+	}
+	if got := inject("missing"); got != "PANEL" {
+		t.Fatalf("missing bound preset should fall back to panel, got %q", got)
+	}
+
+	cfg.ChatPreset.Enable = false
+	if got := inject("on"); got != "" {
+		t.Fatalf("panel disabled: unbound model should not use preset, got %q", got)
+	}
+	if got := inject("bound"); got != "BOUND" {
+		t.Fatalf("panel disabled: model binding should still win, got %q", got)
 	}
 }
